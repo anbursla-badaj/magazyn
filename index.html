@@ -16,7 +16,7 @@
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js.
    Telefon porównuje ją z wersją na stronie i pokazuje „Jest nowa wersja”. */
-const APP_VER = "27";
+const APP_VER = "28";
 const JSQR_URL = "lib/jsQR.js";  // dekoder dla telefonów bez wbudowanego (iPhone)
 /* ====== USTAWIENIA — wklej tutaj swoje dane ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
@@ -89,6 +89,13 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid 
 .spisrow input{text-align:center;font-family:var(--mono);padding:10px 4px}
 .spisrow.done{background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 9%,transparent),transparent)}
 .spisbar{position:sticky;bottom:0;background:var(--bg);padding:12px 0 calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);z-index:3}
+.cartrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.cartrow:first-child{border-top:0}
+.cartrow .nm{font-weight:600;cursor:pointer}
+.cartrow .sub{font-size:13px;color:var(--muted);cursor:pointer}
+.cartrow .tag{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-right:6px}
+.cartrow .acts{display:flex;gap:6px}
+.cartrow.err .sub{color:var(--err)}
 .addpp{display:grid;grid-template-columns:1fr auto;gap:8px}
 .defq{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .step{display:inline-flex;align-items:center;gap:4px}
@@ -313,6 +320,13 @@ nav .dot{position:absolute;top:6px;right:calc(50% - 30px);width:8px;height:8px;b
       </div>
       <div class="sum" id="sum"></div>
       <button class="btn primary big" id="saveEntries">Zapisz wydanie</button>
+      <div class="note" id="cartHint" hidden>Zeskanuj następny produkt — ten zostanie na liście „Do zapisania”.</div>
+    </div>
+
+    <div id="cart" class="panel" style="margin-top:16px" hidden>
+      <div class="item-head"><div class="label" id="cartTitle">Do zapisania</div></div>
+      <div id="cartList"></div>
+      <button class="btn primary big" id="cartSave">Zapisz wszystko</button>
     </div>
 
     <div id="issuePanel" class="panel" style="margin-top:20px" hidden>
@@ -751,17 +765,88 @@ $("#pickList").addEventListener("click",e=>{const b=e.target.closest("[data-pick
   $("#itemPanel").scrollIntoView({behavior:"smooth",block:"start"})});
 document.addEventListener("click",e=>{if(!e.target.closest(".pick"))closePick()});
 
-function openCode(code,src){code=code.trim();$("#scanMsg").hidden=true;closePick();$("#issuePanel").hidden=true;
+function openCode(code,src,fromCart){code=code.trim();$("#scanMsg").hidden=true;closePick();$("#issuePanel").hidden=true;
   const it=items.find(i=>i.code===code);
+  if(!fromCart&&it&&current&&current.code===code&&!$("#itemPanel").hidden){toast("Ten produkt jest już otwarty");focusMode();return}
+  if(!fromCart){const had=current&&current.code;if(stashCurrent())toast(`${had?items.find(i=>i.code===had)?.name||"Produkt":"Produkt"} — odłożony na listę „Do zapisania”`);
+    const ci=it?cart.findIndex(c=>c.code===code&&c.mode===mode):-1;if(ci>=0){loadCartItem(ci);return}}
   if(!it){$("#itemPanel").hidden=true;$("#newItem").hidden=false;$("#newCode").textContent=code;$("#newItem").dataset.code=code;$("#newName").value="";$("#newName").focus();return}
-  $("#itemLbl").textContent=src==="list"?"Wybrano z listy":"Zeskanowano";
+  $("#itemLbl").textContent=src==="list"?"Wybrano z listy":src==="cart"?"Z listy „Do zapisania”":"Zeskanowano";
   $("#newItem").hidden=true;current=it;$("#itemName").textContent=it.name;$("#itemCode").textContent=it.code;
   resetPP();$("#rQty").value="";$("#rDoc").value="";resetInvDate("r");$("#rBox").hidden=true;$("#kQty").value="";
-  setMode(mode);renderItemStats();$("#itemPanel").hidden=false;focusMode()}
+  setMode(mode);renderItemStats();$("#itemPanel").hidden=false;renderCart();focusMode()}
+/* ===== Lista „Do zapisania”: kilka produktów, zapis jednym przyciskiem =====
+   Zeskanowanie kolejnego produktu odkłada poprzedni (z wpisanymi PP / ilościami) na listę.
+   Lista jest pamiętana w telefonie, więc nie zginie po zamknięciu aplikacji. */
+let cart=[];try{cart=JSON.parse(ls.get("mqr_cart")||"[]")}catch{cart=[]}
+const saveCart=()=>ls.set("mqr_cart",JSON.stringify(cart));
+/* to, co jest teraz wpisane w panelu produktu (albo null, gdy nic) */
+function captureCurrent(){if(!current||$("#itemPanel").hidden)return null;const it={code:current.code,name:current.name,mode};
+  if(mode==="W"){it.rows=readLines().filter(x=>x.pp).map(x=>({pp:x.pp,q:x.qty}));if(!it.rows.length)return null}
+  else if(mode==="P"){it.qty=$("#rQty").value;it.doc=$("#rDoc").value.trim();it.today=$("#rToday").checked;it.date=$("#rDate").value;if(!it.qty&&!it.doc)return null}
+  else{it.counted=$("#kQty").value;if(it.counted==="")return null}
+  return it}
+function cartSummary(c){if(c.mode==="W"){const t=c.rows.reduce((a,r)=>a+(Number(r.q)||0),0);
+    return `${fmtQ(t)} szt. na ${c.rows.length} PP: `+c.rows.map(r=>`${r.pp}${Number(r.q)!==1?` ×${r.q}`:""}`).join(", ")}
+  if(c.mode==="P")return `+${c.qty||"?"} szt.${c.doc?` · ${c.doc}`:""}`;
+  return `policzono ${c.counted} szt. (w aplikacji ${fmtQ(stanOf(c.code))})`}
+const CART_TAG={W:"Wydanie",P:"Przyjęcie",K:"Spis"};
+function renderCart(){const box=$("#cart"),open=current&&!$("#itemPanel").hidden;
+  box.hidden=!cart.length;$("#cartTitle").textContent=`Do zapisania (${cart.length})`;
+  $("#cartList").innerHTML=cart.map((c,i)=>`<div class="cartrow${c.err?" err":""}" data-ci="${i}"><div data-cedit><div class="nm">${esc(c.name)}</div>
+    <div class="sub"><span class="tag">${CART_TAG[c.mode]}</span>${esc(c.err||cartSummary(c))}</div></div>
+    <div class="acts">${c.ask?`<span class="confirm" data-at="${Date.now()}"><button class="btn dangerbtn" data-cyes>Usuń</button><button class="btn" data-cno>Nie</button></span>`:`<button class="btn" data-cedit>Zmień</button><button class="x" data-cdel aria-label="Usuń z listy">✕</button>`}</div></div>`).join("");
+  $("#cartSave").hidden=!!open;$("#cartSave").textContent=`Zapisz wszystko (${cart.length})`;
+  $("#cartHint").hidden=!open;
+  if(open)$("#saveEntries").textContent=cart.length?`Zapisz wszystko (${cart.length+1})`:SAVE_LBL[mode]}
+/* odłóż bieżący produkt na listę (jeśli coś w nim wpisano) */
+function stashCurrent(){const it=captureCurrent();if(!it)return false;
+  const i=cart.findIndex(c=>c.code===it.code&&c.mode===it.mode);if(i>=0)cart[i]=it;else cart.push(it);saveCart();return true}
+/* wczytaj pozycję z listy z powrotem do panelu */
+function loadCartItem(i){const c=cart.splice(i,1)[0];saveCart();if(!items.some(x=>x.code===c.code)){toast("Tego produktu już nie ma na liście produktów",true);renderCart();return}
+  openCode(c.code,"cart",true);setMode(c.mode);
+  if(c.mode==="W"){ppRows=c.rows.map(r=>({pp:r.pp,q:Number(r.q)||1}));renderPPRows()}
+  else if(c.mode==="P"){$("#rQty").value=c.qty||"";$("#rDoc").value=c.doc||"";$("#rBox").hidden=!c.doc;$("#rToday").checked=c.today!==false;$("#rDate").hidden=c.today!==false;$("#rDate").value=c.date||""}
+  else $("#kQty").value=c.counted;
+  updSum();renderCart();focusMode()}
+$("#cartList").addEventListener("click",e=>{const row=e.target.closest("[data-ci]");if(!row)return;const i=Number(row.dataset.ci);
+  if(e.target.closest("[data-cdel]")){cart[i].ask=true;renderCart();return}
+  const y=e.target.closest("[data-cyes]"),n=e.target.closest("[data-cno]");if((y||n)&&!armed(y||n))return;
+  if(n){delete cart[i].ask;renderCart();return}
+  if(y){cart.splice(i,1);saveCart();renderCart();return}
+  if(e.target.closest("[data-cedit]")){if(stashCurrent())toast("Poprzedni produkt odłożony na listę");loadCartItem(cart.findIndex(c=>c===cart[i]))}});
+/* zbuduj zapytanie dla jednej pozycji; zwraca {body,label} albo {err} */
+function cartBody(c){const base={code:c.code,name:c.name,by:me};
+  if(c.mode==="W"){const lines=c.rows.map(r=>({qty:Number(r.q),pp:String(r.pp).trim()}));
+    if(!lines.length)return{err:"brak numerów PP"};if(lines.some(x=>!(x.qty>0)||x.qty!==Math.round(x.qty)||!x.pp))return{err:"każdy PP potrzebuje ilości (co najmniej 1)"};
+    return{body:{...base,action:"addEntries",lines},qty:lines.reduce((a,x)=>a+x.qty,0)}}
+  if(c.mode==="P"){const q=Number(c.qty);if(!(q>0)||q!==Math.round(q))return{err:"wpisz przyjętą ilość"};
+    let invDate="";if(c.doc){const today=dayStr(new Date());invDate=c.today!==false?today:c.date;if(!invDate)return{err:"wybierz datę wystawienia faktury"};if(invDate>today)return{err:"data wystawienia z przyszłości"}}
+    return{body:{...base,action:"addReceipt",qty:q,doc:c.doc,invDate},qty:q}}
+  const v=Number(c.counted);if(c.counted===""||!(v>=0)||v!==Math.round(v))return{err:"wpisz policzoną ilość"};
+  return{body:{...base,action:"inventory",counted:v},qty:0}}
+let savingAll=false;
+async function saveAll(){if(savingAll)return;if(!me){toast("Najpierw ustaw swoje imię (u góry)",true);$("#who").click();return}
+  const open=current&&!$("#itemPanel").hidden;
+  if(open){const it=captureCurrent();if(it)stashCurrent();else if(!cart.length)return toast(mode==="W"?"Dodaj numer PP":mode==="P"?"Wpisz przyjętą ilość":"Wpisz policzoną ilość",true)}
+  cart.forEach(c=>{delete c.err;delete c.ask;const r=cartBody(c);if(r.err)c.err="Popraw: "+r.err});
+  const bad=cart.findIndex(c=>c.err);
+  if(bad>=0){saveCart();loadCartItem(bad);return toast("Popraw zaznaczoną pozycję, potem zapisz jeszcze raz",true)}
+  $("#itemPanel").hidden=true;current=null;
+  savingAll=true;const btns=[$("#saveEntries"),$("#cartSave")];btns.forEach(b=>b.disabled=true);
+  let ok=0,szt=0;const total=cart.length;
+  try{while(cart.length){const c=cart[0],r=cartBody(c);btns.forEach(b=>b.textContent=`Zapisuję ${ok+1} z ${total}…`);
+      try{await post(r.body);ok++;szt+=r.qty;cart.shift();saveCart()}
+      catch(e){c.err="Nie zapisano: "+e.message;saveCart();break}}}
+  finally{savingAll=false;btns.forEach(b=>b.disabled=false);renderCart();loadEntries()}
+  if(cart.length)toast(`Zapisano ${ok} z ${total}. Reszta czeka na liście — spróbuj jeszcze raz.`,true);
+  else toast(total===1?"Zapisano ✓":`Zapisano wszystko: ${total} ${plProd(total)} ✓`)}
+$("#cartSave").onclick=saveAll;
+
 // tryb zostaje do końca sesji — przy przyjmowaniu dostawy nie trzeba przełączać przy każdym kodzie
 const SAVE_LBL={W:"Zapisz wydanie",P:"Zapisz przyjęcie",K:"Zapisz stan"};
 function setMode(m){mode=m;$("#mode").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.m===m));
-  ["W","P","K"].forEach(k=>$("#m"+k).hidden=k!==m);$("#saveEntries").textContent=SAVE_LBL[m];updSum()}
+  ["W","P","K"].forEach(k=>$("#m"+k).hidden=k!==m);$("#saveEntries").textContent=SAVE_LBL[m];updSum();if(typeof renderCart==="function")renderCart()}
 function focusMode(){const el=mode==="W"?$("#ppAdd"):mode==="P"?$("#rQty"):$("#kQty");if(el)el.focus()}
 $("#mode").onclick=e=>{const b=e.target.closest("[data-m]");if(b){setMode(b.dataset.m);focusMode()}};
 $("#mP").oninput=updSum;$("#mK").oninput=updSum;
@@ -796,30 +881,14 @@ function updSum(){if(!current)return;const st=stanOf(current.code),el=$("#sum");
   else if(mode==="P"){const q=Number($("#rQty").value);if(q>0)t=`Po przyjęciu na stanie: ${fmtQ(st+q)} szt.`}
   else{const v=$("#kQty").value;if(v!==""){const d=Number(v)-st;t=d?`W aplikacji ${fmtQ(st)} szt. → korekta ${sgn(d)} szt.`:"Zgadza się ze stanem w aplikacji."}}
   el.textContent=t;el.classList.toggle("neg",bad)}
-$("#itemClose").onclick=()=>{$("#itemPanel").hidden=true;current=null};
+$("#itemClose").onclick=()=>{if(stashCurrent())toast("Odłożono na listę „Do zapisania” — usuniesz go tam ✕");$("#itemPanel").hidden=true;current=null;renderCart()};
 function closeNew(){$("#newItem").hidden=true;$("#newName").value="";delete $("#newItem").dataset.code}
 $("#newClose").onclick=closeNew;
 $("#newName").addEventListener("keydown",e=>{if(e.key==="Escape")closeNew();if(e.key==="Enter")$("#newSave").click()});
-$("#saveEntries").onclick=async()=>{if(!current)return;
-  let body,done;
-  if(mode==="W"){const raw=readLines().filter(x=>x.qty||x.pp);
-    if(!raw.length){$("#ppAdd").focus();return toast("Dodaj numer PP",true)}
-    if(raw.some(x=>!(x.qty>0)||!x.pp))return toast("Każdy PP potrzebuje ilości (co najmniej 1)",true);
-    body={action:"addEntries",lines:raw};done=()=>`Wydano ${fmtQ(raw.reduce((a,x)=>a+x.qty,0))} szt. ${current.name}`}
-  else if(mode==="P"){const q=Number($("#rQty").value);if(!(q>0))return toast("Wpisz przyjętą ilość",true);
-    const rdoc=$("#rDoc").value.trim(),invDate=rdoc?invDateOrErr("r"):"";if(invDate===null)return;
-    body={action:"addReceipt",qty:q,doc:rdoc,invDate};done=()=>`Przyjęto ${fmtQ(q)} szt. ${current.name}`}
-  else{const v=$("#kQty").value;if(v===""||!(Number(v)>=0))return toast("Wpisz policzoną ilość",true);
-    body={action:"inventory",counted:Number(v)};done=r=>r.diff?`Stan poprawiony: ${sgn(r.diff)} szt.`:"Stan się zgadza ✓"}
-  if(!me){toast("Najpierw ustaw swoje imię (u góry)",true);$("#who").click();return}
-  const b=$("#saveEntries");b.disabled=true;b.textContent="Zapisuję…";
-  try{const r=await post({...body,code:current.code,name:current.name,by:me});
-    toast(done(r));$("#itemPanel").hidden=true;current=null;loadEntries()}
-  catch(e){toast("Nie zapisano: "+e.message,true)}
-  finally{b.disabled=false;b.textContent=SAVE_LBL[mode]}};
+$("#saveEntries").onclick=saveAll;
 
 /* ===== wyświetlanie danych w aplikacji ===== */
-function renderEntries(){computeInvoices();renderInvoices();renderRecent();renderHist();renderStany();renderPick();if(current){renderItemStats();updSum()}}
+function renderEntries(){renderCart();computeInvoices();renderInvoices();renderRecent();renderHist();renderStany();renderPick();if(current){renderItemStats();updSum()}}
 const pad2=n=>String(n).padStart(2,"0");
 const dayStr=d=>d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());
 const fmtQ=n=>n.toLocaleString("pl-PL");
