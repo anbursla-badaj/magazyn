@@ -1,6 +1,6 @@
 /**
  * Magazyn QR — backend w Google Sheets (Apps Script).
- * Arkusz "Produkty": Kod | Nazwa | Min
+ * Arkusz "Produkty": Kod | Nazwa | Min | Max
  * Arkusz "Wpisy":    Data | Produkt | Kod | Ilość | PP | Kto | ID | Typ | Dokument | Data faktury
  * Arkusz "Zestawy":  Zestaw | Kod | Ilość   (jeden wiersz = jeden produkt w zestawie)
  *
@@ -49,7 +49,7 @@ function logSecurity(msg) {
 }
 
 function readItems() {
-  return json({ ok: true, items: rows('Produkty').filter(r => r[0]).map(r => ({ code: String(r[0]), name: String(r[1]), min: Number(r[2]) || 0 })), sets: readSets() });
+  return json({ ok: true, items: rows('Produkty').filter(r => r[0]).map(r => ({ code: String(r[0]), name: String(r[1]), min: Number(r[2]) || 0, max: Number(r[3]) || 0 })), sets: readSets() });
 }
 
 // Zestawy (szablony wydań): [{ name, items: [{ code, qty }] }] w kolejności z arkusza
@@ -99,7 +99,7 @@ function setup() {
   let p = ss.getSheetByName('Produkty');
   if (!p) {
     p = ss.insertSheet('Produkty');
-    p.appendRow(['Kod', 'Nazwa', 'Min']);
+    p.appendRow(['Kod', 'Nazwa', 'Min', 'Max']);
     p.appendRow(['MAG-ZEGAR', 'Zegar']);
     p.setFrozenRows(1);
   }
@@ -124,6 +124,7 @@ function ensureColumns() {
   if (!head[8]) { w.getRange(1, 9).setValue('Dokument'); w.getRange('I:I').setNumberFormat('@'); }
   if (!head[9]) { w.getRange(1, 10).setValue('Data faktury'); w.getRange('J:J').setNumberFormat('@'); }
   if (!p.getRange(1, 3).getValue()) p.getRange(1, 3).setValue('Min');
+  if (!p.getRange(1, 4).getValue()) p.getRange(1, 4).setValue('Max');
 }
 
 function json(obj) {
@@ -345,10 +346,17 @@ function doPost(e) {
       return json({ ok: true, before: before, diff: diff });
     }
     if (body.action === 'setMin') {
-      const code = String(body.code || ''), min = Math.max(0, Number(body.min) || 0);
+      // min i (opcjonalnie) max — „max” to stan, do którego uzupełniamy przy zamówieniu
+      const code = String(body.code || ''), min = Math.max(0, Math.round(Number(body.min) || 0));
+      const hasMax = body.max !== undefined, max = Math.max(0, Math.round(Number(body.max) || 0));
+      if (hasMax && max && max < min) return json({ ok: false, error: 'Max nie może być mniejszy niż min' });
       const all = rows('Produkty');
       for (let i = 0; i < all.length; i++) {
-        if (String(all[i][0]) === code) { ss.getSheetByName('Produkty').getRange(i + 2, 3).setValue(min); return json({ ok: true }); }
+        if (String(all[i][0]) === code) {
+          const sh = ss.getSheetByName('Produkty');
+          if (hasMax) sh.getRange(i + 2, 3, 1, 2).setValues([[min, max]]); else sh.getRange(i + 2, 3).setValue(min);
+          return json({ ok: true });
+        }
       }
       return json({ ok: false, error: 'Nie znaleziono produktu — odśwież listę' });
     }

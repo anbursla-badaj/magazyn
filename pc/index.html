@@ -14,7 +14,7 @@
 /* Wersja na komputer. Te same dane co w telefonie (ten sam Apps Script i ta sama tabela),
    ale osobna strona — wersja na telefon nie jest tu w ogóle zmieniana.
    Przy każdej zmianie podnieś PC_VER (komputer pokaże „Jest nowa wersja”). */
-const PC_VER = "10";
+const PC_VER = "11";
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";
 </script>
 <style>
@@ -210,7 +210,7 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
   <div class="top"><h1>Pulpit</h1><span class="note" id="today"></span></div>
   <div class="tiles" id="tiles"></div>
   <div class="grid2">
-    <div><h2>Do zamówienia</h2><div class="tbl" id="pLow"></div></div>
+    <div><h2 style="display:flex;justify-content:space-between;align-items:center">Do zamówienia <button class="btn small primary orderPdf" hidden>Zamówienie (PDF)</button></h2><div class="tbl" id="pLow"></div></div>
     <div><h2>Otwarte faktury</h2><div class="tbl" id="pInv"></div></div>
     <div><h2>Najczęściej wydawane — 30 dni</h2><div class="tbl" id="pTop"></div></div>
     <div><h2>Ostatnie wpisy</h2><div class="tbl" id="pLast"></div></div>
@@ -222,6 +222,7 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
   <div class="top"><h1>Stany</h1>
     <button class="btn" id="spisBtn">Inwentaryzacja (spis)</button>
     <button class="btn" id="stPrint">Drukuj</button>
+    <button class="btn orderPdf" hidden style="border-color:var(--accent)">Zamówienie (PDF)</button>
     <button class="btn primary" id="stXlsx">Pobierz do Excela</button></div>
   <div class="bar"><input id="stQ" class="grow" placeholder="Szukaj produktu albo kodu…">
     <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="stLow"> tylko do zamówienia</label></div>
@@ -230,7 +231,7 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
     <span id="spisInfo" class="note"></span>
     <button class="btn" id="spisCancel">Anuluj</button><button class="btn primary" id="spisSave">Zapisz spis</button></div>
   <div class="tbl" id="stTbl"></div>
-  <p class="note">Kliknij liczbę w kolumnie „Min”, żeby ustawić minimum. Wiersze na żółto — stan poniżej minimum.</p>
+  <p class="note">Kliknij liczbę w kolumnie „Min” albo „Max”, żeby ją ustawić. Wiersze na żółto — stan na minimum albo niżej; „Zamówić” = ile brakuje do „Max” (bez max — do minimum).</p>
 </section>
 
 <!-- WYDANIE / PRZYJĘCIE -->
@@ -371,7 +372,7 @@ function loadAll(silent){
   if(loading)return loading;
   loading=(async()=>{try{
     const [a,b]=await Promise.all([post({action:"items"}),post({action:"entries",limit:20000})]);
-    items=a.items.map(i=>({...i,min:i.min||0})).sort((x,y)=>x.name.localeCompare(y.name,"pl"));
+    items=a.items.map(i=>({...i,min:i.min||0,max:i.max||0})).sort((x,y)=>x.name.localeCompare(y.name,"pl"));
     entries=b.entries.map(e=>({...e,type:e.type||"W",doc:e.doc||""}));stock=b.stock||calcStock(entries);
     loaded=true;lastLoad=Date.now();computeInvoices();computeLast();
     $("#lastLoad").textContent="Dane z "+new Date().toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"});
@@ -392,7 +393,9 @@ document.addEventListener("focusout",()=>setTimeout(()=>{if(pendingRender&&!busy
 
 function calcStock(l){const m={};l.forEach(e=>m[e.code]=(m[e.code]||0)+(e.type==="W"?-e.qty:e.qty));return m}
 const stanOf=c=>stock[c]||0;
-const isLow=i=>i.min>0&&stanOf(i.code)<i.min;
+/* do zamówienia: stan na minimum albo niżej; zamawiamy do „max” (bez max — do minimum) */
+const isLow=i=>i.min>0&&stanOf(i.code)<=i.min;
+const orderQty=i=>Math.max(0,(i.max>0?i.max:i.min)-stanOf(i.code));
 let lastAt={};
 function computeLast(){lastAt={};for(const e of entries)if(!lastAt[e.code])lastAt[e.code]=e.at}
 const itemByCode=c=>items.find(i=>i.code===c);
@@ -436,6 +439,7 @@ function go(v){if(!VIEWS.includes(v))v="pulpit";view=v;
   render()}
 $("#nav").onclick=e=>{const b=e.target.closest("[data-v]");if(b)go(b.dataset.v)};
 function render(){
+  $$(".orderPdf").forEach(b=>b.hidden=!items.some(isLow));
   const low=items.filter(isLow).length,open=invoices.filter(i=>!i.closed).length;
   $("#lowCnt").hidden=!low;$("#lowCnt").textContent=low;$("#invCnt").hidden=!open;$("#invCnt").textContent=open;
   if(!loaded)return;
@@ -457,11 +461,11 @@ function renderPulpit(){
   const wToday=entries.filter(e=>e.type==="W"&&e.at.slice(0,10)===today).reduce((a,e)=>a+e.qty,0);
   $("#tiles").innerHTML=`
     <button class="tile" data-go="stany"><span class="label">Produkty</span><b>${fmtQ(items.length)}</b><span class="note">${fmtQ(Object.values(stock).reduce((a,x)=>a+Math.max(0,x),0))} szt. na stanie</span></button>
-    <button class="tile${low.length?" warn":""}" data-go="stany" data-low="1"><span class="label">Do zamówienia</span><b>${low.length}</b><span class="note">poniżej minimum</span></button>
+    <button class="tile${low.length?" warn":""}" data-go="stany" data-low="1"><span class="label">Do zamówienia</span><b>${low.length}</b><span class="note">stan na minimum lub niżej</span></button>
     <button class="tile${open.length?" warn":""}" data-go="fakt"><span class="label">Otwarte faktury</span><b>${open.length}</b><span class="note">${fmtQ(open.reduce((a,i)=>a+i.total-i.used,0))} szt. do rozliczenia</span></button>
     <button class="tile" data-go="hist"><span class="label">Wydano</span><b>${fmtQ(wToday)}</b><span class="note">dziś · ${fmtQ(w7)} szt. w 7 dni</span></button>`;
-  $("#pLow").innerHTML=low.length?`<table><thead><tr><th>Produkt</th><th class="n">Stan</th><th class="n">Min</th><th class="n">Brakuje</th></tr></thead><tbody>${
-    low.sort((a,b)=>(stanOf(a.code)-a.min)-(stanOf(b.code)-b.min)).map(i=>`<tr><td>${esc(i.name)}</td><td class="n${stanOf(i.code)<0?" neg":""}">${fmtQ(stanOf(i.code))}</td><td class="n">${fmtQ(i.min)}</td><td class="n"><b>${fmtQ(i.min-stanOf(i.code))}</b></td></tr>`).join("")}</tbody></table>`
+  $("#pLow").innerHTML=low.length?`<table><thead><tr><th>Produkt</th><th class="n">Stan</th><th class="n">Min</th><th class="n">Max</th><th class="n">Zamówić</th></tr></thead><tbody>${
+    low.sort((a,b)=>(stanOf(a.code)-a.min)-(stanOf(b.code)-b.min)).map(i=>`<tr><td>${esc(i.name)}</td><td class="n${stanOf(i.code)<0?" neg":""}">${fmtQ(stanOf(i.code))}</td><td class="n">${fmtQ(i.min)}</td><td class="n">${i.max?fmtQ(i.max):"—"}</td><td class="n">${orderQty(i)?`<b>${fmtQ(orderQty(i))}</b>`:'<span class="sub">ustaw max</span>'}</td></tr>`).join("")}</tbody></table>`
     :`<div class="empty">${items.some(i=>i.min>0)?"Wszystkiego wystarczy 👍":"Ustaw minimum przy produktach w „Stany”, a tu pojawi się lista do zamówienia."}</div>`;
   $("#pInv").innerHTML=open.length?`<table><thead><tr><th>Faktura</th><th>Data</th><th class="n">Wydano</th><th class="n">Zostało</th></tr></thead><tbody>${
     open.map(i=>`<tr data-inv="${esc(i.key)}" style="cursor:pointer"><td>${esc(i.doc)}</td><td class="sub">${esc(i.dayIss)}</td><td class="n">${fmtQ(i.used)} / ${fmtQ(i.total)}</td><td class="n"><b>${fmtQ(i.total-i.used)}</b></td></tr>`).join("")}</tbody></table>`
@@ -481,25 +485,27 @@ const opText=e=>e.type==="W"?`PP ${esc(e.pp)}`:e.type==="P"?`Przyjęcie${e.doc?"
 const stSort={key:"name",dir:"asc"};let spis=false;const spisVal=new Map();let editMin=null;
 function stList(){const q=$("#stQ").value.trim().toLowerCase(),onlyLow=$("#stLow").checked;
   return sortRows(items.filter(i=>(!q||i.name.toLowerCase().includes(q)||i.code.toLowerCase().includes(q))&&(!onlyLow||isLow(i))),stSort.key,stSort.dir,
-    (i,k)=>k==="stan"?stanOf(i.code):k==="min"?i.min:k==="brak"?(isLow(i)?i.min-stanOf(i.code):-1e9):k==="last"?(lastAt[i.code]||""):i[k])}
+    (i,k)=>k==="stan"?stanOf(i.code):k==="min"?i.min:k==="max"?i.max:k==="brak"?(isLow(i)?orderQty(i):-1e9):k==="last"?(lastAt[i.code]||""):i[k])}
 function renderStany(){
   const l=stList();$("#spisBar").hidden=!spis;$("#spisBtn").hidden=spis;
-  $("#stTbl").innerHTML=l.length?`<table><thead><tr>${th("Produkt","name",stSort)}${th("Kod","code",stSort)}${th("Stan","stan",stSort,"n")}${th("Min","min",stSort,"n")}${th("Do zamówienia","brak",stSort,"n")}${spis?'<th class="n">Policzono</th><th class="n">Różnica</th>':th("Ostatni ruch","last",stSort)}</tr></thead><tbody>${
+  $("#stTbl").innerHTML=l.length?`<table><thead><tr>${th("Produkt","name",stSort)}${th("Kod","code",stSort)}${th("Stan","stan",stSort,"n")}${th("Min","min",stSort,"n")}${th("Max","max",stSort,"n")}${th("Zamówić","brak",stSort,"n")}${spis?'<th class="n">Policzono</th><th class="n">Różnica</th>':th("Ostatni ruch","last",stSort)}</tr></thead><tbody>${
     l.map(i=>{const st=stanOf(i.code),v=spisVal.get(i.code)??"",diff=v===""?"":Number(v)-st;
       return `<tr class="${isLow(i)?"low":""}"><td>${esc(i.name)}</td><td class="code">${esc(i.code)}</td><td class="n${st<0?" neg":""}"><b>${fmtQ(st)}</b></td>
-      <td class="n">${editMin===i.code?`<input class="cellin" data-minin="${esc(i.code)}" type="number" min="0" value="${i.min||""}">`:`<button class="cellbtn" data-min="${esc(i.code)}" title="Ustaw minimum">${i.min?fmtQ(i.min):"—"}</button>`}</td>
-      <td class="n">${isLow(i)?`<b>${fmtQ(i.min-st)}</b>`:""}</td>
+      ${["min","max"].map(f=>`<td class="n">${editMin===f+":"+i.code?`<input class="cellin" data-minin="${esc(i.code)}" data-lf="${f}" type="number" min="0" value="${i[f]||""}">`:`<button class="cellbtn" data-min="${esc(i.code)}" data-lf="${f}" title="${f==="min"?"Ustaw minimum":"Ustaw max — do tylu uzupełniamy przy zamówieniu"}">${i[f]?fmtQ(i[f]):"—"}</button>`}</td>`).join("")}
+      <td class="n">${isLow(i)?(orderQty(i)?`<b>${fmtQ(orderQty(i))}</b>`:'<span class="sub">ustaw max</span>'):""}</td>
       ${spis?`<td class="n"><input class="cellin" data-spis="${esc(i.code)}" type="number" min="0" value="${esc(v)}"></td><td class="n ${diff<0?"neg":""}" data-diff="${esc(i.code)}">${diff===""?"":diff===0?"✓":sgn(diff)}</td>`:`<td class="sub">${esc(lastAt[i.code]||"—")}</td>`}</tr>`}).join("")}</tbody></table>`
     :`<div class="empty">${items.length?"Nic nie pasuje.":"Brak produktów. Dodaj je w „Produkty i etykiety”."}</div>`;
   spisInfo();
-  if(editMin){const el=$(`[data-minin="${CSS.escape(editMin)}"]`);if(el){el.focus();el.select()}}}
+  if(editMin){const[f,c]=[editMin.slice(0,3),editMin.slice(4)],el=$(`[data-minin="${CSS.escape(c)}"][data-lf="${f}"]`);if(el){el.focus();el.select()}}}
 onSort($("#stTbl"),stSort,renderStany);
 $("#stQ").oninput=renderStany;$("#stLow").onchange=renderStany;
-$("#stTbl").addEventListener("click",e=>{const b=e.target.closest("[data-min]");if(b){editMin=b.dataset.min;renderStany()}});
+$("#stTbl").addEventListener("click",e=>{const b=e.target.closest("[data-min]");if(b){editMin=b.dataset.lf+":"+b.dataset.min;renderStany()}});
 $("#stTbl").addEventListener("keydown",async e=>{const m=e.target.closest("[data-minin]");
   if(m){if(e.key==="Escape"){editMin=null;renderStany()}
-    if(e.key==="Enter"){const code=m.dataset.minin,v=Math.max(0,Math.round(Number(m.value)||0));m.disabled=true;
-      try{await post({action:"setMin",code,min:v});const it=itemByCode(code);if(it)it.min=v;toast("Minimum zapisane")}catch(er){toast("Nie zapisano: "+er.message,true)}
+    if(e.key==="Enter"){const code=m.dataset.minin,f=m.dataset.lf,v=Math.max(0,Math.round(Number(m.value)||0)),it=itemByCode(code);if(!it)return;
+      const mn=f==="min"?v:it.min,mx=f==="max"?v:it.max;if(mx&&mx<mn)return toast("Max nie może być mniejszy niż min",true);
+      m.disabled=true;
+      try{await post({action:"setMin",code,min:mn,max:mx});it.min=mn;it.max=mx;toast(f==="min"?"Minimum zapisane":"Max zapisany")}catch(er){toast("Nie zapisano: "+er.message,true)}
       editMin=null;renderStany();render()}}
   const s=e.target.closest("[data-spis]");
   if(s&&e.key==="Enter"){const all=$$("[data-spis]"),i=all.indexOf(s);if(all[i+1]){all[i+1].focus();all[i+1].select()}}});
@@ -521,12 +527,12 @@ $("#spisSave").onclick=async()=>{
   if(fails.length)toast(`Zapisano ${ok}, błędy: ${fails.join("; ")}`,true);else{toast(`Spis zapisany: ${ok} korekt`);spis=false;spisVal.clear()}
   await loadAll()};
 $("#stXlsx").onclick=()=>{const l=stList();if(!l.length)return toast("Brak produktów",true);
-  saveXlsx("stany","Stany",["Produkt","Kod","Stan","Min","Do zamówienia","Ostatni ruch"],
-    l.map(i=>{const st=stanOf(i.code);return[i.name,i.code,st,i.min||"",isLow(i)?i.min-st:"",lastAt[i.code]||""]}),[30,24,10,8,14,17])};
+  saveXlsx("stany","Stany",["Produkt","Kod","Stan","Min","Max","Zamówić","Ostatni ruch"],
+    l.map(i=>{const st=stanOf(i.code);return[i.name,i.code,st,i.min||"",i.max||"",isLow(i)&&orderQty(i)?orderQty(i):"",lastAt[i.code]||""]}),[30,24,10,8,8,14,17])};
 $("#stPrint").onclick=()=>{const l=stList();
   printDoc(`<div class="rep"><h1>Stany magazynu</h1><div class="meta">${esc(new Date().toLocaleString("pl-PL"))}${$("#stLow").checked?" · tylko do zamówienia":""}</div>
     <table><thead><tr><th>Produkt</th><th>Kod</th><th>Stan</th><th>Min</th><th>Do zamówienia</th><th>Policzono</th></tr></thead><tbody>${
-    l.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.code)}</td><td style="text-align:right">${fmtQ(stanOf(i.code))}</td><td style="text-align:right">${i.min||""}</td><td style="text-align:right">${isLow(i)?fmtQ(i.min-stanOf(i.code)):""}</td><td style="width:25mm"></td></tr>`).join("")}</tbody></table></div>`,"A4")};
+    l.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.code)}</td><td style="text-align:right">${fmtQ(stanOf(i.code))}</td><td style="text-align:right">${i.min||""}</td><td style="text-align:right">${isLow(i)&&orderQty(i)?fmtQ(orderQty(i.code)):""}</td><td style="width:25mm"></td></tr>`).join("")}</tbody></table></div>`,"A4")};
 
 /* ===== WYDANIE / PRZYJĘCIE ===== */
 let opMode="W",opRows=[{p:"",q:"",pp:""}];
@@ -935,6 +941,26 @@ function renderPreview(){const it=itemByCode(lblPrevCode)||itemByCode([...lblQty
 $("#lPrint").onclick=()=>{const len=Number($("#lLen").value);let html="";
   for(const[c,n]of lblQty){const it=itemByCode(c);if(!it)continue;const one=labelHtml(it);for(let k=0;k<n;k++)html+=`<div class="lblpage">${one}</div>`}
   printDoc(html,`50mm ${len}mm`)};
+
+/* ===== Zamówienie (PDF): produkty na minimum albo niżej, ile zamówić do „max” ===== */
+async function orderPdf(list){const fonts=await loadPdfLibs(),{jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),M=12;
+  doc.addFileToVFS("MS-R.ttf",fonts.reg);doc.addFont("MS-R.ttf","MS","normal");doc.addFileToVFS("MS-B.ttf",fonts.bold);doc.addFont("MS-B.ttf","MS","bold");
+  const now=new Date(),total=list.reduce((a,i)=>a+orderQty(i),0),pl=n=>n===1?"produkt":n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?"produkty":"produktów";
+  doc.setFont("MS","bold");doc.setFontSize(16);doc.text("Zamówienie",M,M+5);
+  doc.setFont("MS","normal");doc.setFontSize(9);doc.setTextColor(90);
+  doc.text(`${now.toLocaleString("pl-PL")}${me?" · przygotował(a): "+me:""} · ${list.length} ${pl(list.length)}, razem ${fmtQ(total)} szt.`,M,M+11);doc.setTextColor(0);
+  doc.autoTable({startY:M+15,margin:{left:M,right:M,bottom:16},theme:"grid",
+    head:[["Lp.","Produkt","Kod","Stan","Min","Max","Zamówić"]],
+    body:list.map((i,k)=>[k+1,i.name,i.code,fmtQ(stanOf(i.code)),i.min?fmtQ(i.min):"—",i.max?fmtQ(i.max):"—",orderQty(i)?fmtQ(orderQty(i))+(i.max?"":" (do min)"):"ustaw max"]),
+    styles:{font:"MS",fontSize:9.5,textColor:0,lineColor:150,lineWidth:.2,cellPadding:1.8},headStyles:{font:"MS",fontStyle:"bold",fillColor:238,textColor:0},
+    columnStyles:{0:{halign:"right",cellWidth:10},2:{fontSize:8,textColor:90},3:{halign:"right",cellWidth:16},4:{halign:"right",cellWidth:14},5:{halign:"right",cellWidth:14},6:{halign:"right",cellWidth:24,fontStyle:"bold"}}});
+  const n=doc.getNumberOfPages();
+  for(let k=1;k<=n;k++){doc.setPage(k);doc.setFontSize(8);doc.setTextColor(120);doc.setFont("MS","normal");doc.text("Magazyn QR · Zamówienie",M,290);doc.text(`Strona ${k} z ${n}`,210-M,290,{align:"right"})}
+  doc.save("zamowienie-"+dayStr(now)+".pdf")}
+document.addEventListener("click",async e=>{const b=e.target.closest(".orderPdf");if(!b)return;
+  const l=items.filter(isLow).sort((a,c)=>a.name.localeCompare(c.name,"pl"));if(!l.length)return toast("Nic nie trzeba zamawiać 👍");
+  const t=b.textContent;b.disabled=true;b.textContent="Tworzę PDF…";
+  try{await orderPdf(l);toast("Zamówienie zapisane (PDF)")}catch(er){toast("Nie udało się zrobić PDF: "+er.message,true)}finally{b.disabled=false;b.textContent=t}});
 
 /* ===== druk ===== */
 function printDoc(html,size){

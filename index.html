@@ -16,7 +16,7 @@
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js.
    Telefon porównuje ją z wersją na stronie i pokazuje „Jest nowa wersja”. */
-const APP_VER = "28";
+const APP_VER = "29";
 const JSQR_URL = "lib/jsQR.js";  // dekoder dla telefonów bez wbudowanego (iPhone)
 /* ====== USTAWIENIA — wklej tutaj swoje dane ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
@@ -205,7 +205,9 @@ nav .dot{position:absolute;top:6px;right:calc(50% - 30px);width:8px;height:8px;b
 .stan .q b{display:block;font:700 26px var(--display);line-height:1.05;font-variant-numeric:tabular-nums}
 .stan.low .q b,.neg{color:var(--err)}
 .minbtn{border:0;background:none;color:var(--muted);font:500 13px var(--body);padding:2px 0;cursor:pointer;text-decoration:underline dotted}
-.minedit{display:flex;gap:6px;margin-top:6px;max-width:220px}
+.minedit{display:flex;gap:6px;margin-top:6px;max-width:300px;align-items:center}
+.minedit label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;flex:1}
+.orderbox{border:2px solid var(--accent);border-radius:6px;padding:12px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px;background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
 .minedit input{padding:6px 8px;font-size:15px}
 .minedit .btn{padding:6px 10px;font-size:14px}
 .big-stan{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -362,6 +364,8 @@ nav .dot{position:absolute;top:6px;right:calc(50% - 30px);width:8px;height:8px;b
       <div class="spisbar"><span id="spisInfo" class="note"></span><button class="btn primary big" id="spisSave" disabled>Zapisz spis</button></div>
     </div>
     <div id="stanMain">
+    <div class="orderbox" id="orderBox" hidden><div><b id="orderTitle"></b><div class="note">Stan na minimum albo niżej — zamówienie uzupełnia do „max”.</div></div>
+      <button class="btn primary" id="orderPdf">Pobierz zamówienie (PDF)</button></div>
     <div style="display:flex;flex-direction:column;gap:10px">
       <div class="kpis" id="sKpi"></div>
       <div class="seg" id="sFilter">
@@ -372,7 +376,7 @@ nav .dot{position:absolute;top:6px;right:calc(50% - 30px);width:8px;height:8px;b
     </div>
     <div id="stanList" style="margin-top:8px"></div>
     <div class="row" style="margin-top:16px"><button class="btn" id="stanCsv">Pobierz stany do Excela</button></div>
-    <p class="note">Stan = przyjęcia − wydania ± inwentaryzacja. Kliknij „min”, żeby ustawić minimalny stan — poniżej niego produkt trafia do „Do zamówienia”.</p>
+    <p class="note">Stan = przyjęcia − wydania ± inwentaryzacja. Kliknij „min / max”, żeby ustawić limity — gdy stan spadnie do minimum, produkt trafia do „Do zamówienia”, a zamówienie uzupełnia go do „max”.</p>
     </div>
   </section>
 
@@ -520,7 +524,7 @@ function keepOpen(el){return refreshing&&!!el.querySelector(".confirm:not(.busy)
 /* Przyciski potwierdzenia pojawiają się pod palcem — ignorujemy dotknięcia w pierwszych 450 ms (podwójne tapnięcie) */
 const ARM_MS=450;
 const armed=b=>{const box=b.closest("[data-at]");return !box||Date.now()-Number(box.dataset.at)>=ARM_MS};
-async function loadItems(){try{const j=await api("items");items=j.items.map(i=>({...i,min:i.min||0}));sets=j.sets||[];refreshing=true;try{renderProd();renderFilter();renderStany();renderPick();renderSets();renderIssueSets()}finally{refreshing=false}}catch(e){if(!e.pin)toast("Nie można pobrać produktów: "+e.message,true)}}
+async function loadItems(){try{const j=await api("items");items=j.items.map(i=>({...i,min:i.min||0,max:i.max||0}));sets=j.sets||[];refreshing=true;try{renderProd();renderFilter();renderStany();renderPick();renderSets();renderIssueSets()}finally{refreshing=false}}catch(e){if(!e.pin)toast("Nie można pobrać produktów: "+e.message,true)}}
 async function loadEntries(){try{const j=await api("entries",{limit:5000});
   entries=j.entries.map(e=>({...e,type:e.type||"W",doc:e.doc||""}));stock=j.stock||calcStock(entries);refreshing=true;try{renderEntries()}finally{refreshing=false}}catch(e){$("#recent").innerHTML=`<div class="empty">${e.pin?"Wpisz PIN, żeby zobaczyć wpisy.":esc(e.message)}</div>`}}
 
@@ -911,7 +915,10 @@ function renderItemStats(){
 
 /* stany magazynowe */
 let sFilter="all";
-const isLow=i=>i.min>0&&stanOf(i.code)<i.min;
+/* do zamówienia: stan na minimum albo niżej; zamawiamy do „max” (bez max — do minimum) */
+const isLow=i=>i.min>0&&stanOf(i.code)<=i.min;
+const orderQty=i=>Math.max(0,(i.max>0?i.max:i.min)-stanOf(i.code));
+const limitsLbl=i=>i.min||i.max?[i.min?`min ${fmtQ(i.min)}`:"",i.max?`max ${fmtQ(i.max)}`:""].filter(Boolean).join(" · "):"ustaw min / max";
 /* ===== Inwentaryzacja: wszystkie produkty naraz ===== */
 const spisVal=new Map();let spisSort=ls.get("mqr_spis_sort")||"stan-asc";$("#spisSort").value=spisSort;
 function spisRow(i){const st=stanOf(i.code),v=spisVal.get(i.code)??"",d=v===""?null:Number(v)-st;
@@ -954,30 +961,33 @@ $("#spisSave").onclick=async()=>{if(!me){toast("Najpierw ustaw swoje imię (u g�
 
 function renderStany(){renderSpis();if(keepOpen($("#stanList")))return;
   const low=items.filter(isLow);$("#lowDot").hidden=!low.length;
+  $("#orderBox").hidden=!low.length;$("#orderTitle").textContent=`${low.length} ${plProd(low.length)} do zamówienia`;
   $("#sKpi").innerHTML=`<div class="kpi"><b>${fmtQ(items.length)}</b><span>produktów</span></div><div class="kpi"><b class="${low.length?"neg":""}">${fmtQ(low.length)}</b><span>do zamówienia</span></div><div class="kpi"><b>${fmtQ(items.reduce((a,i)=>a+Math.max(0,stanOf(i.code)),0))}</b><span>sztuk razem</span></div>`;
   const q=$("#sSearch").value.trim().toLowerCase();
   const l=items.filter(i=>(sFilter==="all"||isLow(i))&&(!q||i.name.toLowerCase().includes(q)))
     .sort((a,b)=>isLow(b)-isLow(a)||a.name.localeCompare(b.name,"pl"));
   if(!l.length){$("#stanList").innerHTML=`<div class="empty">${sFilter==="low"&&!q?"Nic nie trzeba zamawiać 👍":"Brak produktów."}</div>`;return}
   $("#stanList").innerHTML=l.map(i=>{const st=stanOf(i.code);return `<div class="stan${isLow(i)?" low":""}"><div class="meta"><div class="nm">${esc(i.name)}</div>
-    <button class="minbtn" data-min="${esc(i.code)}">${i.min?`min ${fmtQ(i.min)}`:"ustaw min"}</button></div>
-    <div class="q"><b class="${st<0?"neg":""}">${fmtQ(st)}</b><span class="sub">szt.${isLow(i)?" · brakuje "+fmtQ(i.min-st):""}</span></div></div>`}).join("")}
+    <button class="minbtn" data-min="${esc(i.code)}">${limitsLbl(i)}</button></div>
+    <div class="q"><b class="${st<0?"neg":""}">${fmtQ(st)}</b><span class="sub">szt.${isLow(i)?(orderQty(i)?" · zamówić "+fmtQ(orderQty(i)):" · ustaw max"):""}</span></div></div>`}).join("")}
 $("#sFilter").onclick=e=>{const b=e.target.closest("[data-f]");if(!b)return;sFilter=b.dataset.f;
   $("#sFilter").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderStany()};
 $("#sSearch").oninput=renderStany;
 $("#stanList").addEventListener("click",async e=>{
   const m=e.target.closest("[data-min]"),ok=e.target.closest("[data-minok]"),no=e.target.closest("[data-minno]");
   if(m){const it=items.find(i=>i.code===m.dataset.min);if(!it)return;
-    m.outerHTML=`<div class="minedit" data-at="${Date.now()}"><input type="number" inputmode="numeric" min="0" value="${it.min||""}" placeholder="min" aria-label="Minimalny stan"><button class="btn primary" data-minok="${esc(it.code)}">OK</button><button class="btn ghost" data-minno>✕</button></div>`;
+    m.outerHTML=`<div class="minedit" data-at="${Date.now()}"><label>min<input type="number" inputmode="numeric" min="0" value="${it.min||""}" placeholder="—" data-lim="min" aria-label="Minimalny stan"></label><label>max<input type="number" inputmode="numeric" min="0" value="${it.max||""}" placeholder="—" data-lim="max" aria-label="Stan maksymalny"></label><button class="btn primary" data-minok="${esc(it.code)}">OK</button><button class="btn ghost" data-minno>✕</button></div>`;
     $("#stanList .minedit input").focus();return}
   if((ok||no)&&!armed(ok||no))return;
   if(no){renderStany();return}
-  if(ok){const it=items.find(i=>i.code===ok.dataset.minok),v=Math.max(0,Number(ok.parentElement.querySelector("input").value)||0);ok.disabled=true;ok.closest(".minedit").classList.add("busy");
-    try{await post({action:"setMin",code:it.code,min:v});it.min=v;toast(v?`Minimum dla ${it.name}: ${fmtQ(v)} szt.`:`Usunięto minimum dla ${it.name}`)}
+  if(ok){const it=items.find(i=>i.code===ok.dataset.minok),box=ok.closest(".minedit"),v=Math.max(0,Math.round(Number(box.querySelector("[data-lim=min]").value)||0)),mx=Math.max(0,Math.round(Number(box.querySelector("[data-lim=max]").value)||0));
+    if(mx&&mx<v){toast("Max nie może być mniejszy niż min",true);box.querySelector("[data-lim=max]").focus();return}
+    ok.disabled=true;box.classList.add("busy");
+    try{await post({action:"setMin",code:it.code,min:v,max:mx});it.min=v;it.max=mx;toast(`${it.name}: ${limitsLbl(it)}`)}
     catch(err){toast("Nie zapisano: "+err.message,true)}
     renderStany()}
 });
-$("#stanList").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest(".minedit")){e.target.closest(".minedit").dataset.at=0;e.target.parentElement.querySelector("[data-minok]").click()}});
+$("#stanList").addEventListener("keydown",e=>{const b=e.target.closest(".minedit");if(e.key==="Enter"&&b){if(e.target.dataset.lim==="min"){b.querySelector("[data-lim=max]").focus();return}b.dataset.at=0;b.querySelector("[data-minok]").click()}});
 /* ===== Eksport do Excela (.xlsx) =====
    Prawdziwy plik Excela zamiast CSV: polskie znaki działają w każdym Excelu (Windows, Mac, telefon),
    kolumny są od razu rozdzielone, a liczby są liczbami. Bez zewnętrznych bibliotek. */
@@ -1012,8 +1022,34 @@ function saveXlsx(file,sheet,header,rows,widths){const a=document.createElement(
   a.download=file+"-"+dayStr(new Date())+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 
 $("#stanCsv").onclick=()=>{if(!items.length)return toast("Brak produktów",true);
-  saveXlsx("stany","Stany",["Produkt","Kod","Stan","Min","Do zamówienia"],
-    items.map(i=>{const st=stanOf(i.code);return[i.name,i.code,st,i.min||"",isLow(i)?i.min-st:""]}),[28,22,10,8,14])};
+  saveXlsx("stany","Stany",["Produkt","Kod","Stan","Min","Max","Do zamówienia"],
+    items.map(i=>{const st=stanOf(i.code);return[i.name,i.code,st,i.min||"",i.max||"",isLow(i)&&orderQty(i)?orderQty(i):""]}),[28,22,10,8,8,14])};
+
+/* ===== Zamówienie (PDF): produkty na minimum albo niżej, ile zamówić do „max” =====
+   Biblioteka PDF i czcionka z polskimi znakami ładują się dopiero przy pierwszym użyciu. */
+const loadScript=src=>new Promise((ok,bad)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>bad(new Error("Nie można załadować "+src));document.head.append(e)});
+let pdfLibs=null;
+function loadPdfLibs(){return pdfLibs||(pdfLibs=(async()=>{
+  await loadScript("lib/jspdf.umd.min.js");await loadScript("lib/jspdf.plugin.autotable.min.js");
+  const b64=async u=>{const buf=new Uint8Array(await (await fetch(u)).arrayBuffer());let s="";for(let i=0;i<buf.length;i+=32768)s+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));return btoa(s)};
+  return{reg:await b64("lib/fonts/MagazynSans-Regular.ttf"),bold:await b64("lib/fonts/MagazynSans-Bold.ttf")}})().catch(e=>{pdfLibs=null;throw e}))}
+async function orderPdf(list){const fonts=await loadPdfLibs(),{jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),M=12;
+  doc.addFileToVFS("MS-R.ttf",fonts.reg);doc.addFont("MS-R.ttf","MS","normal");doc.addFileToVFS("MS-B.ttf",fonts.bold);doc.addFont("MS-B.ttf","MS","bold");
+  const now=new Date(),total=list.reduce((a,i)=>a+orderQty(i),0);
+  doc.setFont("MS","bold");doc.setFontSize(16);doc.text("Zamówienie",M,M+5);
+  doc.setFont("MS","normal");doc.setFontSize(9);doc.setTextColor(90);
+  doc.text(`${now.toLocaleString("pl-PL")}${me?" · przygotował(a): "+me:""} · ${list.length} ${plProd(list.length)}, razem ${fmtQ(total)} szt.`,M,M+11);doc.setTextColor(0);
+  doc.autoTable({startY:M+15,margin:{left:M,right:M,bottom:16},theme:"grid",
+    head:[["Lp.","Produkt","Kod","Stan","Min","Max","Zamówić"]],
+    body:list.map((i,k)=>[k+1,i.name,i.code,fmtQ(stanOf(i.code)),i.min?fmtQ(i.min):"—",i.max?fmtQ(i.max):"—",orderQty(i)?fmtQ(orderQty(i))+(i.max?"":" (do min)"):"ustaw max"]),
+    styles:{font:"MS",fontSize:9.5,textColor:0,lineColor:150,lineWidth:.2,cellPadding:1.8},headStyles:{font:"MS",fontStyle:"bold",fillColor:238,textColor:0},
+    columnStyles:{0:{halign:"right",cellWidth:10},2:{fontSize:8,textColor:90},3:{halign:"right",cellWidth:16},4:{halign:"right",cellWidth:14},5:{halign:"right",cellWidth:14},6:{halign:"right",cellWidth:24,fontStyle:"bold"}}});
+  const n=doc.getNumberOfPages();
+  for(let k=1;k<=n;k++){doc.setPage(k);doc.setFontSize(8);doc.setTextColor(120);doc.setFont("MS","normal");doc.text("Magazyn QR · Zamówienie",M,290);doc.text(`Strona ${k} z ${n}`,210-M,290,{align:"right"})}
+  doc.save("zamowienie-"+dayStr(now)+".pdf")}
+$("#orderPdf").onclick=async()=>{const l=items.filter(isLow).sort((a,b)=>a.name.localeCompare(b.name,"pl"));if(!l.length)return toast("Nic nie trzeba zamawiać 👍");
+  const b=$("#orderPdf"),t=b.textContent;b.disabled=true;b.textContent="Tworzę PDF…";
+  try{await orderPdf(l);toast("Zamówienie zapisane (PDF)")}catch(e){toast("Nie udało się zrobić PDF: "+e.message,true)}finally{b.disabled=false;b.textContent=t}};
 
 /* usuwanie wpisu z potwierdzeniem */
 $("#histBody").addEventListener("click",async ev=>{
