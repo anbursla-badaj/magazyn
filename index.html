@@ -14,7 +14,26 @@
   if(!st){st=document.createElement("style");st.id="accentStyle";document.head.appendChild(st)}
   const L="--accent:"+a[2]+";--accent-ink:"+a[3]+";--brand:"+a[4]+";--brand-ink:#1b1e1c",D="--accent:"+a[4]+";--accent-ink:#141615;--brand:"+a[4]+";--brand-ink:#1b1e1c";
   st.textContent="html:root{"+L+"}@media (prefers-color-scheme:dark){html:root:not([data-theme=\"light\"]){"+D+"}}html:root[data-theme=\"dark\"]{"+D+"}";return a};
- try{const t=localStorage.getItem("mqr_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;mqrAccent(localStorage.getItem("mqr_accent")||"zolty")}catch(e){mqrAccent("zolty")}})();</script>
+
+ /* abstrakcyjne tła rysowane w kodzie (SVG) — w kolorze motywu, osobno dla jasnego i ciemnego */
+ window.MQR_BGS=[["brak","Brak"],["plamy","Plamy"],["fale","Fale"],["geometria","Geometria"],["linie","Linie"],["kropki","Kropki"],["gradient","Gradient"]];
+ window.mqrBg=function(st,c1,c2,dark,th){if(!st||st==="brak")return "none";let s=st.length*7919+11;const R=()=>(s=s*16807%2147483647)/2147483647,W=1200,H=800,o=dark?1:.85;let g="";
+  if(st==="plamy"){g='<defs><filter id="f" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="85"/></filter></defs><g filter="url(#f)">';
+   for(let i=0;i<7;i++)g+='<circle cx="'+(R()*W|0)+'" cy="'+(R()*H|0)+'" r="'+(130+R()*210|0)+'" fill="'+(i%2?c1:c2)+'" opacity="'+((.22+R()*.22)*o).toFixed(2)+'"/>';g+="</g>"}
+  if(st==="fale")for(let i=0;i<5;i++){const y=H*(.3+i*.15);let d="M0 "+y;for(let x=0;x<W;x+=400){const a=50+R()*90;d+=" C "+(x+130)+" "+(y-a)+" "+(x+270)+" "+(y+a)+" "+(x+400)+" "+y}
+   g+='<path d="'+d+" V "+H+' H 0 Z" fill="'+(i%2?c1:c2)+'" opacity="'+((.07+i*.045)*o).toFixed(2)+'"/>'}
+  if(st==="geometria"){const n=8,m=6,p=[];for(let j=0;j<=m;j++)for(let i=0;i<=n;i++)p.push([i*W/n+(i&&i<n?(R()-.5)*100:0),j*H/m+(j&&j<m?(R()-.5)*100:0)]);
+   const P=(i,j)=>p[j*(n+1)+i],T=t=>'<polygon points="'+t.map(q=>(q[0]|0)+","+(q[1]|0)).join(" ")+'" fill="'+(R()<.5?c1:c2)+'" opacity="'+((.03+R()*.17)*o).toFixed(2)+'"/>';
+   for(let j=0;j<m;j++)for(let i=0;i<n;i++){const a=P(i,j),b=P(i+1,j),c=P(i,j+1),d=P(i+1,j+1);g+=T([a,b,d])+T([a,d,c])}}
+  if(st==="linie")[[W*.82,H*.12,c1],[W*.12,H*.92,c2]].forEach(([x,y,c])=>{for(let k=1;k<16;k++)g+='<ellipse cx="'+(x+k*6|0)+'" cy="'+(y-k*3|0)+'" rx="'+k*58+'" ry="'+k*40+'" transform="rotate(-18 '+(x|0)+" "+(y|0)+')" fill="none" stroke="'+c+'" stroke-width="'+(th?9:2)+'" opacity="'+((.34-k*.017)*o).toFixed(2)+'"/>'});
+  if(st==="kropki")g='<defs><radialGradient id="r" cx="88%" cy="10%" r="95%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient><mask id="m"><rect width="'+W+'" height="'+H+'" fill="url(#r)"/></mask><pattern id="p" width="'+(th?110:24)+'" height="'+(th?110:24)+'" patternUnits="userSpaceOnUse"><circle cx="'+(th?55:12)+'" cy="'+(th?55:12)+'" r="'+(th?16:2.3)+'" fill="'+c1+'"/></pattern></defs><rect width="'+W+'" height="'+H+'" fill="url(#p)" mask="url(#m)" opacity="'+(.55*o).toFixed(2)+'"/>';
+  if(st==="gradient")g='<defs><linearGradient id="l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+c2+'" stop-opacity="'+(.42*o).toFixed(2)+'"/><stop offset=".55" stop-color="'+c1+'" stop-opacity="'+(.05*o).toFixed(2)+'"/><stop offset="1" stop-color="'+c1+'" stop-opacity="'+(.3*o).toFixed(2)+'"/></linearGradient></defs><rect width="'+W+'" height="'+H+'" fill="url(#l)"/>';
+  return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+" "+H+'" preserveAspectRatio="xMidYMid slice">'+g+"</svg>")+'")'};
+ window.mqrIsDark=function(){const t=document.documentElement.dataset.theme;return t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches)};
+ window.mqrApplyBg=function(){let st="brak",k="zolty";try{st=localStorage.getItem("mqr_bg")||"brak";k=localStorage.getItem("mqr_accent")||"zolty"}catch(e){}
+  const a=A.find(x=>x[0]===k)||A[0],d=mqrIsDark();document.documentElement.style.setProperty("--bgimg",mqrBg(st,d?a[4]:a[2],d?a[2]:a[4],d))};
+ try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>mqrApplyBg())}catch(e){}
+ try{const t=localStorage.getItem("mqr_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;mqrAccent(localStorage.getItem("mqr_accent")||"zolty")}catch(e){mqrAccent("zolty")}mqrApplyBg();})();</script>
 <title>Magazyn QR</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -26,7 +45,7 @@
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js.
    Telefon porównuje ją z wersją na stronie i pokazuje „Jest nowa wersja”. */
-const APP_VER = "30";
+const APP_VER = "31";
 const JSQR_URL = "lib/jsQR.js";  // dekoder dla telefonów bez wbudowanego (iPhone)
 /* ====== USTAWIENIA — wklej tutaj swoje dane ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
@@ -249,6 +268,12 @@ nav .dot{position:absolute;top:6px;right:calc(50% - 30px);width:8px;height:8px;b
 .empty{padding:28px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
 
 /* --- okno „Wygląd” --- */
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg,none) center/cover no-repeat;pointer-events:none}
+.wbgs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wbgs button{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:4px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:500 12px var(--body);cursor:pointer;position:relative}
+.wbgs button i{display:block;height:46px;border-radius:5px;background-color:var(--bg);background-size:cover;background-position:center;box-shadow:inset 0 0 0 1px var(--line)}
+.wbgs button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+.wbgs button[aria-pressed=true]::after{content:"✓";position:absolute;top:6px;right:8px;font-weight:700;color:var(--accent)}
 .swatch{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
 .wmodal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
 .wsheet{background:var(--surface);color:var(--fg);width:100%;max-width:440px;max-height:92vh;overflow:auto;border-radius:12px 12px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-shadow:0 -6px 30px rgba(0,0,0,.3)}
@@ -523,21 +548,23 @@ renderWho();
 const THEME_PREFIX="";
 /* Wygląd: tryb (automatyczny jak system / jasny / ciemny) + kolor akcentu — zapamiętane w tym urządzeniu */
 const THEMES=[["auto","◐","Auto","jak w systemie"],["light","☀","Jasny",""],["dark","☾","Ciemny",""]];
-let theme=(t=>t==="light"||t==="dark"?t:"auto")(ls.get("mqr_theme")),accent=ls.get("mqr_accent")||"zolty";
+let theme=(t=>t==="light"||t==="dark"?t:"auto")(ls.get("mqr_theme")),accent=ls.get("mqr_accent")||"zolty",bg=ls.get("mqr_bg")||"brak";
 function applyTheme(){const r=document.documentElement;theme==="auto"?delete r.dataset.theme:r.dataset.theme=theme;
-  ls.set("mqr_theme",theme==="auto"?"":theme);ls.set("mqr_accent",accent);const a=mqrAccent(accent),t=THEMES.find(x=>x[0]===theme);
+  ls.set("mqr_theme",theme==="auto"?"":theme);ls.set("mqr_accent",accent);ls.set("mqr_bg",bg);const a=mqrAccent(accent),t=THEMES.find(x=>x[0]===theme);mqrApplyBg();
   $("#themeBtn").innerHTML=`<span class="swatch" style="background:${a[4]}"></span>${t[1]}`;$("#themeBtn").setAttribute("aria-label","Wygląd: "+t[2]+", "+a[1]);
   $("#themeBtn").title="Wygląd: tryb i kolor";
   const box=$("#wyglad");if(box){box.querySelectorAll("[data-wt]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wt===theme));
-    box.querySelectorAll("[data-wa]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wa===accent))}}
+    box.querySelectorAll("[data-wa]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wa===accent));
+    const dk=mqrIsDark();box.querySelectorAll("[data-wb]").forEach(b=>{b.setAttribute("aria-pressed",b.dataset.wb===bg);b.querySelector("i").style.backgroundImage=mqrBg(b.dataset.wb,dk?a[4]:a[2],dk?a[2]:a[4],dk,1)})}}
 function openWyglad(){if($("#wyglad"))return;const d=document.createElement("div");d.className="wmodal";d.id="wyglad";
   d.innerHTML=`<div class="wsheet" role="dialog" aria-label="Wygląd"><div class="whead"><b>Wygląd</b><button class="wx" data-wclose aria-label="Zamknij">✕</button></div>
     <div class="wlbl">Tryb</div><div class="wmodes">${THEMES.map(t=>`<button data-wt="${t[0]}"><span>${t[1]}</span>${t[2]}${t[3]?`<small>${t[3]}</small>`:""}</button>`).join("")}</div>
     <div class="wlbl">Kolor</div><div class="wcolors">${MQR_ACCENTS.map(a=>`<button data-wa="${a[0]}" title="${a[1]}"><i style="background:${a[2]}"></i><i style="background:${a[4]}"></i><span>${a[1]}</span></button>`).join("")}</div>
+    <div class="wlbl">Tło</div><div class="wbgs">${MQR_BGS.map(b=>`<button data-wb="${b[0]}"><i></i><span>${b[1]}</span></button>`).join("")}</div>
     <div class="wlbl">Podgląd</div><div class="wprev"><button class="wpbtn">Zapisz</button><span class="wptag">Wydanie</span><span class="wptxt">PP 1468 · 3 szt.</span></div>
     <button class="wdone" data-wclose>Gotowe</button></div>`;
   d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-wclose]")){d.remove();return}
-    const t=e.target.closest("[data-wt]"),a=e.target.closest("[data-wa]");if(t)theme=t.dataset.wt;if(a)accent=a.dataset.wa;if(t||a)applyTheme()});
+    const t=e.target.closest("[data-wt]"),a=e.target.closest("[data-wa]"),b=e.target.closest("[data-wb]");if(t)theme=t.dataset.wt;if(a)accent=a.dataset.wa;if(b)bg=b.dataset.wb;if(t||a||b)applyTheme()});
   d.addEventListener("keydown",e=>{if(e.key==="Escape")d.remove()});document.body.append(d);applyTheme();d.querySelector("[data-wt][aria-pressed=true]").focus()}
 $("#themeBtn").onclick=openWyglad;
 applyTheme();
