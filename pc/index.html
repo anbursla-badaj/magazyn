@@ -4,7 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1b1e1c">
-<script>try{const t=localStorage.getItem("mqr_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>/* wygląd: tryb (auto / jasny / ciemny) + kolor akcentu — ustawiane od razu, bez mignięcia */
+(function(){const A=window.MQR_ACCENTS=[
+ ["zolty","Żółty","#f2b705","#1b1e1c","#f5c22b"],["pomarancz","Pomarańczowy","#e8761a","#ffffff","#f59a3d"],
+ ["czerwony","Czerwony","#d32f2f","#ffffff","#f26363"],["rozowy","Różowy","#d0287a","#ffffff","#f06aa8"],
+ ["fiolet","Fioletowy","#7445d8","#ffffff","#a585f4"],["niebieski","Niebieski","#2563eb","#ffffff","#6b9bf7"],
+ ["morski","Morski","#0f8f86","#ffffff","#2fc4b6"],["zielony","Zielony","#1f8f45","#ffffff","#44c774"]];
+ window.mqrAccent=function(k){const a=A.find(x=>x[0]===k)||A[0];let st=document.getElementById("accentStyle");
+  if(!st){st=document.createElement("style");st.id="accentStyle";document.head.appendChild(st)}
+  const L="--accent:"+a[2]+";--accent-ink:"+a[3]+";--brand:"+a[4]+";--brand-ink:#1b1e1c",D="--accent:"+a[4]+";--accent-ink:#141615;--brand:"+a[4]+";--brand-ink:#1b1e1c";
+  st.textContent="html:root{"+L+"}@media (prefers-color-scheme:dark){html:root:not([data-theme=\"light\"]){"+D+"}}html:root[data-theme=\"dark\"]{"+D+"}";return a};
+ try{const t=localStorage.getItem("mqr_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;mqrAccent(localStorage.getItem("mqr_accent")||"zolty")}catch(e){mqrAccent("zolty")}})();</script>
 <title>Magazyn QR — komputer</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="../icon-192.png">
@@ -14,13 +24,13 @@
 /* Wersja na komputer. Te same dane co w telefonie (ten sam Apps Script i ta sama tabela),
    ale osobna strona — wersja na telefon nie jest tu w ogóle zmieniana.
    Przy każdej zmianie podnieś PC_VER (komputer pokaże „Jest nowa wersja”). */
-const PC_VER = "11";
+const PC_VER = "12";
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";
 </script>
 <style>
 :root{
   --bg:#f3f4f1;--surface:#fff;--fg:#1b1e1c;--muted:#5f6660;--line:#d9dcd6;--soft:#eef0ec;
-  --accent:#f2b705;--accent-ink:#1b1e1c;--err:#b3261e;--ok:#2e7d32;--warn-bg:#fff4cc;
+  --accent:#f2b705;--accent-ink:#1b1e1c;--brand:#f5c22b;--brand-ink:#1b1e1c;--err:#b3261e;--ok:#2e7d32;--warn-bg:#fff4cc;
   --side:#1b1e1c;--side-fg:#f3f4f1;
   --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -36,13 +46,13 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-
 /* --- menu boczne --- */
 aside{width:220px;flex:none;background:var(--side);color:var(--side-fg);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
 .brand{font-family:var(--display);font-weight:700;font-size:26px;white-space:nowrap;letter-spacing:.02em;text-transform:uppercase;padding:18px 20px 4px}
-.brand span{color:#f5c22b}
+.brand span{color:var(--brand)}
 .brand small{display:block;font:500 12px var(--body);letter-spacing:.08em;opacity:.6;text-transform:uppercase}
 aside nav{display:flex;flex-direction:column;padding:16px 10px;gap:2px}
 aside nav button{display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;opacity:.75;font:600 15px var(--body);text-align:left;padding:9px 12px;border-radius:5px;cursor:pointer;border-left:3px solid transparent}
 aside nav button:hover{opacity:1;background:rgba(255,255,255,.06)}
-aside nav button[aria-current="page"]{opacity:1;background:rgba(245,194,43,.12);border-left-color:#f5c22b}
-aside nav .cnt{margin-left:auto;font:600 12px var(--mono);background:#f5c22b;color:#1b1e1c;border-radius:9px;padding:0 7px}
+aside nav button[aria-current="page"]{opacity:1;background:color-mix(in srgb,var(--brand) 14%,transparent);border-left-color:var(--brand)}
+aside nav .cnt{margin-left:auto;font:600 12px var(--mono);background:var(--brand);color:var(--brand-ink);border-radius:9px;padding:0 7px}
 .sidefoot{margin-top:auto;padding:14px 20px 18px;font-size:13px;display:flex;flex-direction:column;gap:6px;opacity:.85}
 .sidefoot button,.sidefoot a{background:none;border:0;color:inherit;font:inherit;padding:0;text-align:left;cursor:pointer;text-decoration:underline dotted}
 /* --- treść --- */
@@ -91,8 +101,8 @@ tr.low td{background:var(--warn-bg)}
 :root[data-theme="dark"] .tag.W{background:#1f3047;color:#9cc2f2}:root[data-theme="dark"] .tag.P{background:#1d3a22;color:#8fd49b}:root[data-theme="dark"] .tag.K{background:#3a2442;color:#d9a6ea}
 .pill{font-size:12px;font-weight:600;border-radius:10px;padding:1px 9px;white-space:nowrap}
 .pill.open{background:var(--warn-bg);color:#7a5a00}.pill.closed{background:#e1f3e3;color:#1f6b2a}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pill.open{color:#f5c22b}:root:not([data-theme="light"]) .pill.closed{background:#1d3a22;color:#8fd49b}}
-:root[data-theme="dark"] .pill.open{color:#f5c22b}:root[data-theme="dark"] .pill.closed{background:#1d3a22;color:#8fd49b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pill.open{color:var(--brand)}:root:not([data-theme="light"]) .pill.closed{background:#1d3a22;color:#8fd49b}}
+:root[data-theme="dark"] .pill.open{color:var(--brand)}:root[data-theme="dark"] .pill.closed{background:#1d3a22;color:#8fd49b}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 .cellbtn{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;border-bottom:1px dashed var(--muted)}
 .cellin{width:80px;padding:3px 6px;text-align:right}
@@ -154,7 +164,7 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
 .modal .msg{color:var(--err);font-weight:600}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:6px;font-weight:600;z-index:50;box-shadow:0 4px 18px rgba(0,0,0,.25)}
 .toast.err{background:var(--err);color:#fff}
-.upd{position:fixed;top:14px;right:18px;z-index:45;background:#f5c22b;color:#1b1e1c;border:0;border-radius:6px;padding:10px 16px;font:700 15px var(--body);cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.upd{position:fixed;top:14px;right:18px;z-index:45;background:var(--brand);color:var(--brand-ink);border:0;border-radius:6px;padding:10px 16px;font:700 15px var(--body);cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.25)}
 .opts{display:flex;justify-content:flex-end;gap:14px;margin:-8px 0 10px;font-size:12px;color:var(--muted)}
 .opts label{display:flex;align-items:center;gap:4px;cursor:pointer}
 .opts input{width:13px;height:13px;margin:0}
@@ -180,6 +190,28 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
   .lblpage{break-after:page;page-break-after:always;overflow:hidden}
   .lblpage:last-child{break-after:auto;page-break-after:auto}
 }
+
+/* --- okno „Wygląd” --- */
+.swatch{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.wmodal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.wsheet{background:var(--surface);color:var(--fg);width:100%;max-width:440px;max-height:92vh;overflow:auto;border-radius:12px 12px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-shadow:0 -6px 30px rgba(0,0,0,.3)}
+@media (min-width:700px){.wmodal{align-items:center}.wsheet{border-radius:12px}}
+.whead{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.whead b{font-family:var(--display);font-size:24px;text-transform:uppercase;letter-spacing:.03em}
+.wx{background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;padding:6px}
+.wlbl{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+.wmodes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wmodes button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:600 14px var(--body);cursor:pointer;min-height:64px}
+.wmodes button span{font-size:20px;line-height:1}.wmodes small{font-weight:400;font-size:11px;color:var(--muted)}
+.wcolors{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wcolors button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:500 12px var(--body);cursor:pointer;position:relative}
+.wcolors button i{display:block;width:30px;height:15px}.wcolors button i:first-child{border-radius:15px 15px 0 0}.wcolors button i:nth-child(2){border-radius:0 0 15px 15px;margin-top:-4px}
+.wmodes button[aria-pressed=true],.wcolors button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+.wcolors button[aria-pressed=true]::after{content:"✓";position:absolute;top:3px;right:6px;font-weight:700;color:var(--accent)}
+.wprev{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);flex-wrap:wrap}
+.wpbtn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:5px;padding:8px 16px;font:700 14px var(--body)}
+.wptag{border:1px solid var(--accent);color:var(--fg);border-radius:4px;padding:2px 8px;font-size:12px;font-weight:600}
+.wptxt{color:var(--muted);font-size:13px}
+.wdone{margin-top:8px;background:var(--fg);color:var(--bg);border:0;border-radius:6px;padding:12px;font:700 16px var(--body);cursor:pointer}
 </style>
 <style id="pageStyle"></style>
 </head>
@@ -352,14 +384,26 @@ function badPin(){pin="";ls.set("mqr_pin","");askPin("Zły PIN. Wpisz go jeszcze
 function renderWho(){$("#who").textContent=me?"Ty: "+me:"Ustaw swoje imię"}
 $("#who").onclick=()=>{const v=prompt("Twoje imię (widoczne przy wpisach):",me);if(v===null)return;me=v.trim();ls.set("mqr_name",me);renderWho()};
 renderWho();
-const THEME_PREFIX="Motyw: ";
-/* motyw: automatyczny (jak system) / jasny / ciemny — zapamiętany w tym urządzeniu */
-const THEMES=[["auto","◐ Auto"],["light","☀ Jasny"],["dark","☾ Ciemny"]];
-let theme=(t=>t==="light"||t==="dark"?t:"auto")(ls.get("mqr_theme"));
+const THEME_PREFIX="Wygląd: ";
+/* Wygląd: tryb (automatyczny jak system / jasny / ciemny) + kolor akcentu — zapamiętane w tym urządzeniu */
+const THEMES=[["auto","◐","Auto","jak w systemie"],["light","☀","Jasny",""],["dark","☾","Ciemny",""]];
+let theme=(t=>t==="light"||t==="dark"?t:"auto")(ls.get("mqr_theme")),accent=ls.get("mqr_accent")||"zolty";
 function applyTheme(){const r=document.documentElement;theme==="auto"?delete r.dataset.theme:r.dataset.theme=theme;
-  ls.set("mqr_theme",theme==="auto"?"":theme);$("#themeBtn").textContent=THEME_PREFIX+THEMES.find(x=>x[0]===theme)[1];
-  $("#themeBtn").title="Motyw: kliknij, żeby zmienić (automatyczny / jasny / ciemny)"}
-$("#themeBtn").onclick=()=>{const i=THEMES.findIndex(x=>x[0]===theme);theme=THEMES[(i+1)%3][0];applyTheme()};
+  ls.set("mqr_theme",theme==="auto"?"":theme);ls.set("mqr_accent",accent);const a=mqrAccent(accent),t=THEMES.find(x=>x[0]===theme);
+  $("#themeBtn").innerHTML=`<span class="swatch" style="background:${a[4]}"></span>${THEME_PREFIX}${t[1]} ${t[2]}`;
+  $("#themeBtn").title="Wygląd: tryb i kolor";
+  const box=$("#wyglad");if(box){box.querySelectorAll("[data-wt]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wt===theme));
+    box.querySelectorAll("[data-wa]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wa===accent))}}
+function openWyglad(){if($("#wyglad"))return;const d=document.createElement("div");d.className="wmodal";d.id="wyglad";
+  d.innerHTML=`<div class="wsheet" role="dialog" aria-label="Wygląd"><div class="whead"><b>Wygląd</b><button class="wx" data-wclose aria-label="Zamknij">✕</button></div>
+    <div class="wlbl">Tryb</div><div class="wmodes">${THEMES.map(t=>`<button data-wt="${t[0]}"><span>${t[1]}</span>${t[2]}${t[3]?`<small>${t[3]}</small>`:""}</button>`).join("")}</div>
+    <div class="wlbl">Kolor</div><div class="wcolors">${MQR_ACCENTS.map(a=>`<button data-wa="${a[0]}" title="${a[1]}"><i style="background:${a[2]}"></i><i style="background:${a[4]}"></i><span>${a[1]}</span></button>`).join("")}</div>
+    <div class="wlbl">Podgląd</div><div class="wprev"><button class="wpbtn">Zapisz</button><span class="wptag">Wydanie</span><span class="wptxt">PP 1468 · 3 szt.</span></div>
+    <button class="wdone" data-wclose>Gotowe</button></div>`;
+  d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-wclose]")){d.remove();return}
+    const t=e.target.closest("[data-wt]"),a=e.target.closest("[data-wa]");if(t)theme=t.dataset.wt;if(a)accent=a.dataset.wa;if(t||a)applyTheme()});
+  d.addEventListener("keydown",e=>{if(e.key==="Escape")d.remove()});document.body.append(d);applyTheme();d.querySelector("[data-wt][aria-pressed=true]").focus()}
+$("#themeBtn").onclick=openWyglad;
 applyTheme();
 
 /* ===== API — wszystko POST-em, PIN w treści ===== */

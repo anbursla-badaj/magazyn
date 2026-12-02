@@ -4,7 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1b1e1c">
-<script>try{const t=localStorage.getItem("mqr_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>/* wygląd: tryb (auto / jasny / ciemny) + kolor akcentu — ustawiane od razu, bez mignięcia */
+(function(){const A=window.MQR_ACCENTS=[
+ ["zolty","Żółty","#f2b705","#1b1e1c","#f5c22b"],["pomarancz","Pomarańczowy","#e8761a","#ffffff","#f59a3d"],
+ ["czerwony","Czerwony","#d32f2f","#ffffff","#f26363"],["rozowy","Różowy","#d0287a","#ffffff","#f06aa8"],
+ ["fiolet","Fioletowy","#7445d8","#ffffff","#a585f4"],["niebieski","Niebieski","#2563eb","#ffffff","#6b9bf7"],
+ ["morski","Morski","#0f8f86","#ffffff","#2fc4b6"],["zielony","Zielony","#1f8f45","#ffffff","#44c774"]];
+ window.mqrAccent=function(k){const a=A.find(x=>x[0]===k)||A[0];let st=document.getElementById("accentStyle");
+  if(!st){st=document.createElement("style");st.id="accentStyle";document.head.appendChild(st)}
+  const L="--accent:"+a[2]+";--accent-ink:"+a[3]+";--brand:"+a[4]+";--brand-ink:#1b1e1c",D="--accent:"+a[4]+";--accent-ink:#141615;--brand:"+a[4]+";--brand-ink:#1b1e1c";
+  st.textContent="html:root{"+L+"}@media (prefers-color-scheme:dark){html:root:not([data-theme=\"light\"]){"+D+"}}html:root[data-theme=\"dark\"]{"+D+"}";return a};
+ try{const t=localStorage.getItem("mqr_theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;mqrAccent(localStorage.getItem("mqr_accent")||"zolty")}catch(e){mqrAccent("zolty")}})();</script>
 <title>Magazyn QR</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -16,7 +26,7 @@
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js.
    Telefon porównuje ją z wersją na stronie i pokazuje „Jest nowa wersja”. */
-const APP_VER = "29";
+const APP_VER = "30";
 const JSQR_URL = "lib/jsQR.js";  // dekoder dla telefonów bez wbudowanego (iPhone)
 /* ====== USTAWIENIA — wklej tutaj swoje dane ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
@@ -26,7 +36,7 @@ const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27O
 <style>
 :root{
   --bg:#f3f4f1;--surface:#fff;--fg:#1b1e1c;--muted:#5f6660;--line:#d9dcd6;
-  --accent:#f2b705;--accent-ink:#1b1e1c;--err:#b3261e;--ok:#2e7d32;
+  --accent:#f2b705;--accent-ink:#1b1e1c;--brand:#f5c22b;--brand-ink:#1b1e1c;--err:#b3261e;--ok:#2e7d32;
   --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -43,11 +53,11 @@ header{position:sticky;top:0;z-index:5;background:#1b1e1c;color:#f3f4f1}
 header .wrap{padding-block:12px 0;display:flex;flex-direction:column;gap:10px}
 .brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 h1{font-family:var(--display);font-weight:700;font-size:28px;letter-spacing:.02em;margin:0;text-transform:uppercase}
-h1 span{color:#f5c22b}
+h1 span{color:var(--brand)}
 .who{font-size:14px;opacity:.8;background:none;border:0;color:inherit;font-family:inherit;cursor:pointer;text-decoration:underline dotted}
 nav{display:flex;gap:4px}
 nav button{flex:1;position:relative;background:none;border:0;color:inherit;opacity:.7;font:600 14px var(--body);padding:10px 0 12px;border-bottom:3px solid transparent;cursor:pointer}
-nav button[aria-selected="true"]{opacity:1;border-color:#f5c22b}
+nav button[aria-selected="true"]{opacity:1;border-color:var(--brand)}
 h2{font-family:var(--display);font-weight:700;font-size:22px;text-transform:uppercase;letter-spacing:.03em;margin:24px 0 10px}
 .label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:12px}
@@ -55,16 +65,16 @@ h2{font-family:var(--display);font-weight:700;font-size:22px;text-transform:uppe
 .scanbtn svg{width:34px;height:34px}
 .scanview{position:fixed;inset:0;z-index:30;background:#000;color:#fff;display:flex;flex-direction:column;touch-action:none;user-select:none;-webkit-user-select:none}
 .scanview video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.aim{--c:#f5c22b;position:absolute;left:50%;top:50%;width:min(70vw,70vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:10px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);
+.aim{--c:var(--brand);position:absolute;left:50%;top:50%;width:min(70vw,70vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:10px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35);
   background:linear-gradient(var(--c),var(--c)) 0 0/44px 5px,linear-gradient(var(--c),var(--c)) 0 0/5px 44px,linear-gradient(var(--c),var(--c)) 100% 0/44px 5px,linear-gradient(var(--c),var(--c)) 100% 0/5px 44px,
   linear-gradient(var(--c),var(--c)) 0 100%/44px 5px,linear-gradient(var(--c),var(--c)) 0 100%/5px 44px,linear-gradient(var(--c),var(--c)) 100% 100%/44px 5px,linear-gradient(var(--c),var(--c)) 100% 100%/5px 44px;background-repeat:no-repeat;transition:box-shadow .15s}
 .aim.lock{--c:#3ddc84;box-shadow:0 0 0 100vmax rgba(0,0,0,.35),inset 0 0 0 3px #3ddc84}
 .scantop{position:relative;padding:calc(18px + env(safe-area-inset-top)) 16px 28px;text-align:center;font-weight:600;font-size:17px;background:linear-gradient(rgba(0,0,0,.65),transparent)}
 .scanbot{position:relative;margin-top:auto;padding:28px max(16px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:14px;background:linear-gradient(transparent,rgba(0,0,0,.75))}
 .zoominfo{align-self:center;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.45);font:600 14px var(--body);color:rgba(255,255,255,.85)}
-.zoominfo.on{background:#f5c22b;color:#1b1e1c;font-family:var(--mono);font-size:16px}
+.zoominfo.on{background:var(--brand);color:var(--brand-ink);font-family:var(--mono);font-size:16px}
 .scanbot .row .btn{flex:1;background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.25);color:#fff;padding:15px;font-size:18px}
-.scanbot .btn[aria-pressed="true"]{background:#f5c22b;color:#1b1e1c;border-color:#f5c22b}
+.scanbot .btn[aria-pressed="true"]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
 .row{display:flex;gap:8px}
 input,select{font:500 17px var(--body);color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:11px 12px;min-width:0;width:100%}
 input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
@@ -237,6 +247,28 @@ nav .dot{position:absolute;top:6px;right:calc(50% - 30px);width:8px;height:8px;b
 .tag.P{background:#2e7d32;color:#fff}
 .tag.K{background:#5c6bc0;color:#fff}
 .empty{padding:28px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:6px}
+
+/* --- okno „Wygląd” --- */
+.swatch{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.wmodal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.wsheet{background:var(--surface);color:var(--fg);width:100%;max-width:440px;max-height:92vh;overflow:auto;border-radius:12px 12px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;box-shadow:0 -6px 30px rgba(0,0,0,.3)}
+@media (min-width:700px){.wmodal{align-items:center}.wsheet{border-radius:12px}}
+.whead{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.whead b{font-family:var(--display);font-size:24px;text-transform:uppercase;letter-spacing:.03em}
+.wx{background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer;padding:6px}
+.wlbl{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+.wmodes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wmodes button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:600 14px var(--body);cursor:pointer;min-height:64px}
+.wmodes button span{font-size:20px;line-height:1}.wmodes small{font-weight:400;font-size:11px;color:var(--muted)}
+.wcolors{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.wcolors button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:500 12px var(--body);cursor:pointer;position:relative}
+.wcolors button i{display:block;width:30px;height:15px}.wcolors button i:first-child{border-radius:15px 15px 0 0}.wcolors button i:nth-child(2){border-radius:0 0 15px 15px;margin-top:-4px}
+.wmodes button[aria-pressed=true],.wcolors button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+.wcolors button[aria-pressed=true]::after{content:"✓";position:absolute;top:3px;right:6px;font-weight:700;color:var(--accent)}
+.wprev{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);flex-wrap:wrap}
+.wpbtn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:5px;padding:8px 16px;font:700 14px var(--body)}
+.wptag{border:1px solid var(--accent);color:var(--fg);border-radius:4px;padding:2px 8px;font-size:12px;font-weight:600}
+.wptxt{color:var(--muted);font-size:13px}
+.wdone{margin-top:8px;background:var(--fg);color:var(--bg);border:0;border-radius:6px;padding:12px;font:700 16px var(--body);cursor:pointer}
 </style>
 </head>
 <body>
@@ -489,13 +521,25 @@ $("#who").onclick=()=>{const p=$("#namePanel");if(p){p.remove();return}
   $("#nmOk").onclick=()=>{me=$("#nmIn").value.trim();ls.set("mqr_name",me);renderWho();d.remove()}};
 renderWho();
 const THEME_PREFIX="";
-/* motyw: automatyczny (jak system) / jasny / ciemny — zapamiętany w tym urządzeniu */
-const THEMES=[["auto","◐ Auto"],["light","☀ Jasny"],["dark","☾ Ciemny"]];
-let theme=(t=>t==="light"||t==="dark"?t:"auto")(ls.get("mqr_theme"));
+/* Wygląd: tryb (automatyczny jak system / jasny / ciemny) + kolor akcentu — zapamiętane w tym urządzeniu */
+const THEMES=[["auto","◐","Auto","jak w systemie"],["light","☀","Jasny",""],["dark","☾","Ciemny",""]];
+let theme=(t=>t==="light"||t==="dark"?t:"auto")(ls.get("mqr_theme")),accent=ls.get("mqr_accent")||"zolty";
 function applyTheme(){const r=document.documentElement;theme==="auto"?delete r.dataset.theme:r.dataset.theme=theme;
-  ls.set("mqr_theme",theme==="auto"?"":theme);$("#themeBtn").textContent=THEME_PREFIX+THEMES.find(x=>x[0]===theme)[1];
-  $("#themeBtn").title="Motyw: kliknij, żeby zmienić (automatyczny / jasny / ciemny)"}
-$("#themeBtn").onclick=()=>{const i=THEMES.findIndex(x=>x[0]===theme);theme=THEMES[(i+1)%3][0];applyTheme()};
+  ls.set("mqr_theme",theme==="auto"?"":theme);ls.set("mqr_accent",accent);const a=mqrAccent(accent),t=THEMES.find(x=>x[0]===theme);
+  $("#themeBtn").innerHTML=`<span class="swatch" style="background:${a[4]}"></span>${t[1]}`;$("#themeBtn").setAttribute("aria-label","Wygląd: "+t[2]+", "+a[1]);
+  $("#themeBtn").title="Wygląd: tryb i kolor";
+  const box=$("#wyglad");if(box){box.querySelectorAll("[data-wt]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wt===theme));
+    box.querySelectorAll("[data-wa]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.wa===accent))}}
+function openWyglad(){if($("#wyglad"))return;const d=document.createElement("div");d.className="wmodal";d.id="wyglad";
+  d.innerHTML=`<div class="wsheet" role="dialog" aria-label="Wygląd"><div class="whead"><b>Wygląd</b><button class="wx" data-wclose aria-label="Zamknij">✕</button></div>
+    <div class="wlbl">Tryb</div><div class="wmodes">${THEMES.map(t=>`<button data-wt="${t[0]}"><span>${t[1]}</span>${t[2]}${t[3]?`<small>${t[3]}</small>`:""}</button>`).join("")}</div>
+    <div class="wlbl">Kolor</div><div class="wcolors">${MQR_ACCENTS.map(a=>`<button data-wa="${a[0]}" title="${a[1]}"><i style="background:${a[2]}"></i><i style="background:${a[4]}"></i><span>${a[1]}</span></button>`).join("")}</div>
+    <div class="wlbl">Podgląd</div><div class="wprev"><button class="wpbtn">Zapisz</button><span class="wptag">Wydanie</span><span class="wptxt">PP 1468 · 3 szt.</span></div>
+    <button class="wdone" data-wclose>Gotowe</button></div>`;
+  d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-wclose]")){d.remove();return}
+    const t=e.target.closest("[data-wt]"),a=e.target.closest("[data-wa]");if(t)theme=t.dataset.wt;if(a)accent=a.dataset.wa;if(t||a)applyTheme()});
+  d.addEventListener("keydown",e=>{if(e.key==="Escape")d.remove()});document.body.append(d);applyTheme();d.querySelector("[data-wt][aria-pressed=true]").focus()}
+$("#themeBtn").onclick=openWyglad;
 applyTheme();
 
 /* PIN */
