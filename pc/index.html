@@ -43,7 +43,7 @@
 /* Wersja na komputer. Te same dane co w telefonie (ten sam Apps Script i ta sama tabela),
    ale osobna strona — wersja na telefon nie jest tu w ogóle zmieniana.
    Przy każdej zmianie podnieś PC_VER (komputer pokaże „Jest nowa wersja”). */
-const PC_VER = "13";
+const PC_VER = "14";
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";
 </script>
 <style>
@@ -352,13 +352,14 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg
 <section id="v-prod" hidden>
   <div class="top"><h1>Produkty i etykiety</h1></div>
   <div class="panel" style="margin-bottom:16px">
-    <h2>Etykiety QR — Brother QL-800, taśma 50 mm</h2>
+    <h2>Kody QR — obrazy PNG i etykiety (Brother QL-800, taśma 50 mm)</h2>
     <div class="lblset">
       <label><span class="label">Długość etykiety</span><select id="lLen"><option value="30">30 mm</option><option value="40">40 mm</option><option value="50">50 mm</option><option value="62">62 mm</option></select></label>
       <label><span class="label">Rozmiar nazwy</span><select id="lFont"><option value="auto">automatycznie</option><option value="s">mała</option><option value="m">średnia</option><option value="l">duża</option></select></label>
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="lCode" checked> pokaż kod pod nazwą</label>
       <span class="grow" style="flex:1"></span>
       <span class="note" id="lSel">Zaznacz produkty w tabeli poniżej.</span>
+      <button class="btn" id="lPng" disabled title="Obraz PNG z kodem QR i nazwą — jeden produkt to plik PNG, kilka to jeden plik ZIP">Pobierz obrazy QR</button>
       <button class="btn primary" id="lPrint" disabled>Drukuj etykiety</button>
     </div>
     <div class="preview"><div class="previewbox" id="lPrev"></div>
@@ -888,7 +889,7 @@ const invMeta=i=>(i.date?"Wystawiona "+i.date+" · ":"")+"Przyjęta "+i.at;
 const invStatus=i=>i.closed?"Zamknięta":"Otwarta";
 const invTitle=i=>`${i.doc} — ${i.closed?"zamknięta "+i.closedAt.slice(0,10):"otwarta, zostało "+fmtQ(i.total-i.used)+" szt."}`;
 const allocLine=(x,full)=>x.allocs.map(a=>`PP ${a.pp}: ${fmtQ(a.qty)}`+(full?` (${a.at.slice(0,10)})`:"")).join(", ")||"—";
-const invFile=l=>l.length===1?"faktura-"+l[0].doc.replace(/[^\p{L}\p{N}]+/gu,"_").replace(/^_|_$/g,""):"faktury-rozliczenie";
+const invFile=l=>l.length===1?"faktura-"+(asciiName(l[0].doc)||"bez_numeru"):"faktury-rozliczenie";
 const plFaktur=n=>n+" "+(n===1?"faktura":n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?"faktury":"faktur");
 $("#fXlsx").onclick=async()=>{const l=fPicked();if(!l.length)return toast("Zaznacz faktury na liście",true);
   const full=$("#fFull").checked;
@@ -958,14 +959,17 @@ function renderProd(){const l=prList(),allOn=l.length&&l.every(i=>lblQty.has(i.c
       <td class="n"><input class="qtyin" type="number" min="1" data-lq="${esc(i.code)}" value="${n||""}" placeholder="—"></td>
       <td>${editName===i.code?`<span class="confirm"><input data-nmin="${esc(i.code)}" value="${esc(i.name)}" style="width:260px"><button class="btn small primary" data-nmok>Zapisz</button><button class="btn small" data-nmno>Anuluj</button></span>`:`${esc(i.name)}`}</td>
       <td class="code">${esc(i.code)}</td><td class="n">${fmtQ(stanOf(i.code))}</td>
-      <td class="n" style="white-space:nowrap"><button class="btn small" data-prev="${esc(i.code)}">Podgląd</button> <button class="btn small" data-ren="${esc(i.code)}">Zmień nazwę</button> <span data-delcell><button class="btn small danger" data-pdel="${esc(i.code)}">Usuń</button></span></td></tr>`}).join("")}</tbody></table>`
+      <td class="n" style="white-space:nowrap"><button class="btn small" data-png="${esc(i.code)}" title="Pobierz obraz QR (PNG)">PNG</button> <button class="btn small" data-prev="${esc(i.code)}">Podgląd</button> <button class="btn small" data-ren="${esc(i.code)}">Zmień nazwę</button> <span data-delcell><button class="btn small danger" data-pdel="${esc(i.code)}">Usuń</button></span></td></tr>`}).join("")}</tbody></table>`
     :`<div class="empty">${items.length?"Nic nie pasuje.":"Brak produktów — dodaj pierwszy powyżej."}</div>`;
   lblInfo();renderPreview();
   if(editName){const el=$(`[data-nmin="${CSS.escape(editName)}"]`);if(el){el.focus();el.select()}}}
 onSort($("#prTbl"),prSort,renderProd);$("#prQ").oninput=renderProd;
 function lblInfo(){const n=[...lblQty.values()].reduce((a,x)=>a+x,0);
   $("#lSel").textContent=n?`${lblQty.size} produktów, ${n} etykiet`:"Zaznacz produkty w tabeli poniżej.";
-  $("#lPrint").disabled=!n;$("#lPrint").textContent=n?`Drukuj etykiety (${n})`:"Drukuj etykiety"}
+  $("#lPrint").disabled=!n;$("#lPrint").textContent=n?`Drukuj etykiety (${n})`:"Drukuj etykiety";
+  const k=lblQty.size;$("#lPng").disabled=!k;$("#lPng").textContent=!k?"Pobierz obrazy QR":k===1?"Pobierz obraz QR (PNG)":`Pobierz obrazy QR (${k}, ZIP)`}
+$("#lPng").onclick=async()=>{const l=[...lblQty.keys()].map(itemByCode).filter(Boolean);if(!l.length)return;const b=$("#lPng"),t=b.textContent;b.disabled=true;b.textContent="Przygotowuję…";
+  try{await downloadQrs(l);toast(l.length===1?"Pobrano obraz QR":`Pobrano ${l.length} kodów QR w jednym pliku ZIP`)}catch(er){toast("Nie udało się: "+er.message,true)}finally{b.disabled=false;b.textContent=t}};
 $("#prTbl").addEventListener("change",e=>{
   if(e.target.id==="prAll"){prList().forEach(i=>e.target.checked?lblQty.set(i.code,lblQty.get(i.code)||1):lblQty.delete(i.code));renderProd();return}
   const c=e.target.dataset.lbl;if(c!==undefined){e.target.checked?lblQty.set(c,1):lblQty.delete(c);lblPrevCode=c;
@@ -973,6 +977,7 @@ $("#prTbl").addEventListener("change",e=>{
 $("#prTbl").addEventListener("input",e=>{const c=e.target.dataset.lq;if(c===undefined)return;const n=Math.max(0,Math.min(500,Math.round(Number(e.target.value)||0)));
   n?lblQty.set(c,n):lblQty.delete(c);const cb=$(`[data-lbl="${CSS.escape(c)}"]`);if(cb)cb.checked=!!n;lblPrevCode=c;lblInfo();renderPreview()});
 $("#prTbl").addEventListener("click",async e=>{const t=e.target;
+  if(t.dataset.png!==undefined){const it=itemByCode(t.dataset.png);if(it)downloadQrs([it]).catch(er=>toast(er.message,true));return}
   if(t.dataset.prev!==undefined){lblPrevCode=t.dataset.prev;renderPreview();return}
   if(t.dataset.ren!==undefined){editName=t.dataset.ren;renderProd();return}
   if(t.closest("[data-nmno]")){editName=null;renderProd();return}
@@ -1043,15 +1048,32 @@ window.addEventListener("afterprint",()=>{$("#printArea").innerHTML=""});
 /* ===== Eksport do Excela (.xlsx) — bez bibliotek, polskie znaki działają wszędzie ===== */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
-function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+/* ===== Obrazy QR (PNG): kod QR i nazwa produktu pod spodem — jeden plik albo kilka naraz w archiwum ZIP ===== */
+function qrCanvas(code,name){const q=qrcode(0,"M");q.addData(code);q.make();
+  const n=q.getModuleCount(),cell=12,pad=48,size=n*cell+pad*2,h=size+70,c=document.createElement("canvas");
+  c.width=size;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,size,h);x.fillStyle="#000";
+  for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(pad+k*cell,pad+r*cell,cell,cell);
+  x.textAlign="center";x.font="bold 44px Arial";x.fillText(name.toUpperCase(),size/2,size+30,size-40);return c}
+const pngBytes=c=>new Promise((ok,bad)=>c.toBlob(b=>b?b.arrayBuffer().then(a=>ok(new Uint8Array(a)),bad):bad(new Error("Nie udało się zrobić obrazu")),"image/png"));
+/* nazwy plików bez polskich liter — niektóre przeglądarki gubią wtedy nazwę pliku */
+const asciiName=v=>String(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l").replace(/Ł/g,"L").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
+function qrFileName(name,used){const b="QR-"+(asciiName(name)||"produkt");let f=b,i=2;
+  while(used.has(f.toLowerCase()))f=b+"_"+i++;used.add(f.toLowerCase());return f+".png"}
+function saveBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+/* list: [{code,name}] — 1 produkt = jeden PNG, więcej = jeden plik ZIP */
+async function downloadQrs(list){if(!list.length)return;
+  if(list.length===1){const it=list[0];saveBlob(new Blob([await pngBytes(qrCanvas(it.code,it.name))],{type:"image/png"}),qrFileName(it.name,new Set()));return}
+  const used=new Set(),files=[];for(const it of list)files.push([qrFileName(it.name,used),await pngBytes(qrCanvas(it.code,it.name))]);
+  saveBlob(zipStore(files,"application/zip"),"kody-QR-"+dayStr(new Date())+".zip")}
+function zipStore(files,type){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
   const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
-  for(const[name,text]of files){const nm=enc.encode(name),data=enc.encode(text),crc=crc32(data);
+  for(const[name,text]of files){const nm=enc.encode(name),data=typeof text==="string"?enc.encode(text):text,crc=crc32(data);
     const loc=new Uint8Array([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0)]);
     parts.push(loc,nm,data);
     cd.push(new Uint8Array([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nm);
     off+=loc.length+nm.length+data.length}
   const cdLen=cd.reduce((a,x)=>a+x.length,0);
-  return new Blob([...parts,...cd,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdLen),...u32(off),0,0])],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+  return new Blob([...parts,...cd,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdLen),...u32(off),0,0])],{type:type||"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
 const xmlEsc=s=>String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const colName=i=>{let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
 /* Skoroszyt z wieloma arkuszami. Arkusz: {name, top:[[etykieta,wartość],…], header, rows, widths}.

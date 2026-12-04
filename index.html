@@ -45,7 +45,7 @@
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js.
    Telefon porównuje ją z wersją na stronie i pokazuje „Jest nowa wersja”. */
-const APP_VER = "31";
+const APP_VER = "32";
 const JSQR_URL = "lib/jsQR.js";  // dekoder dla telefonów bez wbudowanego (iPhone)
 /* ====== USTAWIENIA — wklej tutaj swoje dane ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
@@ -193,6 +193,10 @@ td.ppc{font-family:var(--mono);white-space:nowrap}
 .issline.off .nm,.issline.off .qty{opacity:.4}
 .issline .short{color:var(--err)}
 .prod{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+label.prod{cursor:pointer}
+.prod input[type=checkbox]{width:24px;height:24px;flex:none;padding:0;accent-color:var(--accent)}
+.qrbar{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:640px;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) 48px;gap:8px;padding:12px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));border-top:1px solid var(--line);z-index:30;box-shadow:0 -6px 18px rgba(0,0,0,.12)}
+body.qrsel main{padding-bottom:96px}
 .prod .meta{flex:1;min-width:0}
 .prod .nm{font-weight:600}
 .prod.editing>.btn,.prod.editing>.del{display:none}
@@ -494,12 +498,14 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg
 
   <section id="v-prod" hidden>
     <h2>Produkty</h2>
-    <p class="note">Pobierz naklejkę z kodem QR, wydrukuj i naklej na półkę lub karton.</p>
+    <p class="note">Pobierz obraz z kodem QR (PNG), wydrukuj i naklej na półkę lub karton. Kilka naraz — przycisk „Pobierz kilka kodów QR naraz”.</p>
     <div class="panel">
       <div class="label">Dodaj produkt</div>
       <div class="row"><input id="pName" placeholder="Nazwa, np. Zegar"><button class="btn primary" id="pAdd">Dodaj</button></div>
     </div>
+    <button class="btn" id="qrSelOpen" style="width:100%;margin-top:12px">Pobierz kilka kodów QR naraz (ZIP)</button>
     <div id="prodList" style="margin-top:12px"></div>
+    <div class="qrbar" id="qrBar" hidden><button class="btn" id="qrAll">Wszystkie</button><button class="btn primary" id="qrGet" disabled>Pobierz</button><button class="btn ghost" id="qrCancel" aria-label="Anuluj">✕</button></div>
 
     <h2>Zestawy</h2>
     <p class="note">Zestaw to lista produktów, które zwykle wydajesz razem, np. na jeden punkt. Wydasz go jednym zapisem w zakładce „Skanuj” → „Wydaj zestaw”.</p>
@@ -602,6 +608,7 @@ async function loadEntries(){try{const j=await api("entries",{limit:5000});
 /* zakładki */
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.setAttribute("aria-selected",x===b));
+  if(typeof qrSel!=="undefined"&&qrSel&&b.dataset.v!=="prod"){qrSel=null;renderProd()}
   ["scan","stan","fakt","hist","prod"].forEach(k=>$("#v-"+k).hidden=k!==b.dataset.v);
   if(b.dataset.v!=="scan")stopScan();if(b.dataset.v!=="scan"&&b.dataset.v!=="prod")loadEntries()});
 
@@ -634,7 +641,12 @@ $("#fPP").oninput=renderHist;$("#fItem").onchange=renderHist;$("#fType").onchang
 $("#fFrom").onchange=renderHist;$("#fTo").onchange=renderHist;
 $("#hSort").onclick=e=>{const b=e.target.closest("[data-s]");if(!b)return;histSort=b.dataset.s;
   $("#hSort").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderHist()};
-function renderProd(){if(keepOpen($("#prodList")))return;$("#prodList").innerHTML=items.length?items.map(i=>`<div class="prod"><div class="meta"><div class="nm">${esc(i.name)}</div><div class="code">${esc(i.code)}</div></div><button class="btn" data-qr="${esc(i.code)}" data-nm="${esc(i.name)}">Pobierz QR</button><button class="del" data-ren="${esc(i.code)}" aria-label="Zmień nazwę" title="Zmień nazwę">✎</button><button class="del" data-delitem="${esc(i.code)}" data-nm="${esc(i.name)}" aria-label="Usuń produkt">✕</button></div>`).join(""):`<div class="empty">Brak produktów.</div>`}
+let qrSel=null;   // tryb „pobierz kilka”: zbiór zaznaczonych kodów
+function qrBarInfo(){const n=qrSel?qrSel.size:0;$("#qrGet").disabled=!n;$("#qrGet").textContent=n?(n===1?"Pobierz 1 obraz":`Pobierz ${n} (ZIP)`):"Pobierz";
+  $("#qrAll").textContent=qrSel&&items.length&&qrSel.size===items.length?"Odznacz":"Wszystkie"}
+function renderProd(){$("#qrBar").hidden=!qrSel;document.body.classList.toggle("qrsel",!!qrSel);$("#qrSelOpen").hidden=!!qrSel||!items.length;
+  if(qrSel){$("#prodList").innerHTML=items.map(i=>`<label class="prod"><input type="checkbox" data-qs="${esc(i.code)}"${qrSel.has(i.code)?" checked":""}><div class="meta"><div class="nm">${esc(i.name)}</div><div class="code">${esc(i.code)}</div></div></label>`).join("");qrBarInfo();return}
+  if(keepOpen($("#prodList")))return;$("#prodList").innerHTML=items.length?items.map(i=>`<div class="prod"><div class="meta"><div class="nm">${esc(i.name)}</div><div class="code">${esc(i.code)}</div></div><button class="btn" data-qr="${esc(i.code)}" data-nm="${esc(i.name)}">Pobierz QR</button><button class="del" data-ren="${esc(i.code)}" aria-label="Zmień nazwę" title="Zmień nazwę">✎</button><button class="del" data-delitem="${esc(i.code)}" data-nm="${esc(i.name)}" aria-label="Usuń produkt">✕</button></div>`).join(""):`<div class="empty">Brak produktów.</div>`}
 
 /* naklejka QR */
 $("#prodList").addEventListener("click",async e=>{
@@ -666,13 +678,14 @@ $("#prodList").addEventListener("click",async e=>{
 $("#prodList").addEventListener("keydown",e=>{const box=e.target.closest(".rename");if(!box)return;
   if(e.key==="Enter"){box.dataset.at=0;box.querySelector("[data-renok]").click()}
   if(e.key==="Escape"){box.dataset.at=0;box.querySelector("[data-renno]").click()}});
-$("#prodList").onclick=e=>{const b=e.target.closest("[data-qr]");if(!b)return;
-  const code=b.dataset.qr,name=b.dataset.nm,q=qrcode(0,"M");q.addData(code);q.make();
-  const n=q.getModuleCount(),cell=12,pad=48,size=n*cell+pad*2,h=size+70,c=document.createElement("canvas");
-  c.width=size;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,size,h);x.fillStyle="#000";
-  for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(pad+k*cell,pad+r*cell,cell,cell);
-  x.textAlign="center";x.font="bold 44px Arial";x.fillText(name.toUpperCase(),size/2,size+30,size-40);
-  const a=document.createElement("a");a.download="QR-"+name.replace(/[^\p{L}\p{N}]+/gu,"_")+".png";a.href=c.toDataURL("image/png");a.click()};
+$("#prodList").onclick=e=>{const b=e.target.closest("[data-qr]");if(!b)return;downloadQrs([{code:b.dataset.qr,name:b.dataset.nm}]).catch(er=>toast(er.message,true))};
+$("#prodList").addEventListener("change",e=>{const c=e.target.dataset.qs;if(c===undefined||!qrSel)return;e.target.checked?qrSel.add(c):qrSel.delete(c);qrBarInfo()});
+$("#qrSelOpen").onclick=()=>{qrSel=new Set();renderProd()};
+$("#qrCancel").onclick=()=>{qrSel=null;renderProd()};
+$("#qrAll").onclick=()=>{if(!qrSel)return;if(qrSel.size===items.length)qrSel.clear();else items.forEach(i=>qrSel.add(i.code));renderProd()};
+$("#qrGet").onclick=async()=>{if(!qrSel||!qrSel.size)return;const l=items.filter(i=>qrSel.has(i.code)),b=$("#qrGet");b.disabled=true;b.textContent="Przygotowuję…";
+  try{await downloadQrs(l);toast(l.length===1?"Pobrano obraz QR":`Pobrano ${l.length} kodów QR w jednym pliku ZIP`);qrSel=null;renderProd()}
+  catch(er){toast("Nie udało się: "+er.message,true);qrBarInfo()}};
 $("#pAdd").onclick=async()=>{const name=$("#pName").value.trim();if(!name)return $("#pName").focus();
   if(items.some(i=>i.name.trim().toLowerCase()===name.toLowerCase()))return toast(`„${name}” już jest na liście — użyj „Pobierz QR” przy nim`,true);
   try{await post({action:"addItem",code:slugCode(name),name});$("#pName").value="";toast("Dodano: "+name);loadItems()}catch(e){toast(e.message,true)}};
@@ -1064,15 +1077,32 @@ $("#stanList").addEventListener("keydown",e=>{const b=e.target.closest(".minedit
    kolumny są od razu rozdzielone, a liczby są liczbami. Bez zewnętrznych bibliotek. */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
-function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+/* ===== Obrazy QR (PNG): kod QR i nazwa produktu pod spodem — jeden plik albo kilka naraz w archiwum ZIP ===== */
+function qrCanvas(code,name){const q=qrcode(0,"M");q.addData(code);q.make();
+  const n=q.getModuleCount(),cell=12,pad=48,size=n*cell+pad*2,h=size+70,c=document.createElement("canvas");
+  c.width=size;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,size,h);x.fillStyle="#000";
+  for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect(pad+k*cell,pad+r*cell,cell,cell);
+  x.textAlign="center";x.font="bold 44px Arial";x.fillText(name.toUpperCase(),size/2,size+30,size-40);return c}
+const pngBytes=c=>new Promise((ok,bad)=>c.toBlob(b=>b?b.arrayBuffer().then(a=>ok(new Uint8Array(a)),bad):bad(new Error("Nie udało się zrobić obrazu")),"image/png"));
+/* nazwy plików bez polskich liter — niektóre przeglądarki gubią wtedy nazwę pliku */
+const asciiName=v=>String(v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l").replace(/Ł/g,"L").replace(/[^A-Za-z0-9]+/g,"_").replace(/^_+|_+$/g,"");
+function qrFileName(name,used){const b="QR-"+(asciiName(name)||"produkt");let f=b,i=2;
+  while(used.has(f.toLowerCase()))f=b+"_"+i++;used.add(f.toLowerCase());return f+".png"}
+function saveBlob(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+/* list: [{code,name}] — 1 produkt = jeden PNG, więcej = jeden plik ZIP */
+async function downloadQrs(list){if(!list.length)return;
+  if(list.length===1){const it=list[0];saveBlob(new Blob([await pngBytes(qrCanvas(it.code,it.name))],{type:"image/png"}),qrFileName(it.name,new Set()));return}
+  const used=new Set(),files=[];for(const it of list)files.push([qrFileName(it.name,used),await pngBytes(qrCanvas(it.code,it.name))]);
+  saveBlob(zipStore(files,"application/zip"),"kody-QR-"+dayStr(new Date())+".zip")}
+function zipStore(files,type){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
   const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
-  for(const[name,text]of files){const nm=enc.encode(name),data=enc.encode(text),crc=crc32(data);
+  for(const[name,text]of files){const nm=enc.encode(name),data=typeof text==="string"?enc.encode(text):text,crc=crc32(data);
     const loc=new Uint8Array([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0)]);
     parts.push(loc,nm,data);
     cd.push(new Uint8Array([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nm);
     off+=loc.length+nm.length+data.length}
   const cdLen=cd.reduce((a,x)=>a+x.length,0);
-  return new Blob([...parts,...cd,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdLen),...u32(off),0,0])],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+  return new Blob([...parts,...cd,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdLen),...u32(off),0,0])],{type:type||"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
 const xmlEsc=s=>String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const colName=i=>{let s="";i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
 function xlsxBlob(sheet,header,rows,widths){
