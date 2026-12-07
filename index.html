@@ -45,7 +45,7 @@
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js.
    Telefon porównuje ją z wersją na stronie i pokazuje „Jest nowa wersja”. */
-const APP_VER = "32";
+const APP_VER = "33";
 const JSQR_URL = "lib/jsQR.js";  // dekoder dla telefonów bez wbudowanego (iPhone)
 /* ====== USTAWIENIA — wklej tutaj swoje dane ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
@@ -471,7 +471,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg
       <input id="invSearch" type="search" placeholder="Szukaj: numer faktury, produkt lub PP" autocomplete="off">
     </div>
     <div id="invList" style="margin-top:12px"></div>
-    <button class="btn" id="invCsv" style="margin-top:4px">Pobierz rozliczenie faktur do Excela</button>
+    <button class="btn" id="invCsv" style="margin-top:4px;width:100%">Pobierz rozliczenie faktur do Excela</button>
+    <button class="btn" id="invPdfAll" style="margin-top:8px;width:100%">Pobierz widoczne faktury do PDF</button>
+    <label class="note" style="display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:6px;font-size:12px"><input type="checkbox" id="invFull" style="width:14px;height:14px;padding:0;margin:0"> pełna wersja PDF (z kodami i datami wydań)</label>
   </section>
 
   <section id="v-hist" hidden>
@@ -1201,10 +1203,13 @@ function allocNote(e){const a=allocOf.get(e.id);if(!a)return"";
   return `<div class="sub">${t}</div>`}
 const invOpenSet=new Set();
 let invDelAsk=null;
+/* faktury widoczne teraz na liście (filtr + wyszukiwanie) */
+function invVisible(){const q=$("#invSearch").value.trim().toLowerCase();
+  return invoices.filter(inv=>(invFilter==="all"||(invFilter==="open")!==inv.closed)
+    &&(!q||inv.doc.toLowerCase().includes(q)||inv.lines.some(x=>x.name.toLowerCase().includes(q)||x.allocs.some(a=>String(a.pp).toLowerCase().includes(q)))))}
 function renderInvoices(){const box=$("#invList");if(!box)return;if(keepOpen(box))return;
-  const q=$("#invSearch").value.trim().toLowerCase();
-  const l=invoices.filter(inv=>(invFilter==="all"||(invFilter==="open")!==inv.closed)
-    &&(!q||inv.doc.toLowerCase().includes(q)||inv.lines.some(x=>x.name.toLowerCase().includes(q)||x.allocs.some(a=>String(a.pp).toLowerCase().includes(q)))));
+  const q=$("#invSearch").value.trim().toLowerCase(),l=invVisible();$("#invPdfAll").hidden=!l.length;
+  $("#invPdfAll").textContent=l.length===1?"Pobierz tę fakturę do PDF":`Pobierz widoczne faktury do PDF (${l.length})`;
   if(!l.length){box.innerHTML=`<div class="empty">${invoices.length?(q?"Nic nie pasuje do wyszukiwania.":invFilter==="open"?"Wszystkie faktury są zamknięte 👍":"Brak zamkniętych faktur."):"Nie ma jeszcze faktur. Dodaj pierwszą przyciskiem „+ Nowa faktura” albo przy przyjęciu produktu wpisz numer faktury."}</div>`;return}
   box.innerHTML=l.map(inv=>{const left=inv.total-inv.used;
     return `<details class="inv" data-inv="${esc(inv.key)}"${invOpenSet.has(inv.key)?" open":""}><summary>
@@ -1214,7 +1219,7 @@ function renderInvoices(){const box=$("#invList");if(!box)return;if(keepOpen(box
         return `<div class="il"><span>${esc(x.name)}</span><span class="q">${fmtQ(u)} / ${fmtQ(x.qty)}</span><div class="bar"><i class="${u>=x.qty?"full":""}" style="width:${pc}%"></i></div></div>`}).join("")}</div>
       <span class="more">Pokaż, na jakie PP poszło ›</span></summary>
       <div class="alloc">${inv.lines.map(x=>`<div><h4>${esc(x.name)}</h4>${x.allocs.length?`<div class="scroll"><table><tbody>${x.allocs.slice().reverse().map(a=>`<tr><td class="ppc">PP ${esc(a.pp)}</td><td class="n">${fmtQ(a.qty)} szt.</td><td class="sub">${esc(a.at)} ${esc(a.by)}</td></tr>`).join("")}</tbody></table></div>`:'<div class="note">Jeszcze nic nie wydano.</div>'}</div>`).join("")}${invDelAsk===inv.key?`<div class="invdel" data-at="${Date.now()}"><div><b>Usunąć fakturę ${esc(inv.doc)}?</b> Przyjęcie zostanie cofnięte — stan zmniejszy się o ${fmtQ(inv.total)} szt.${inv.used?` Wydania z tej faktury przejdą na inne faktury albo zostaną bez faktury.`:""}</div><div class="confirm"><button class="btn dangerbtn" data-invdelyes="${esc(inv.key)}">Tak, usuń</button><button class="btn" data-invdelno>Anuluj</button></div></div>`
-        :`<div class="invtools"><button class="btn" data-invedit="${esc(inv.key)}">Edytuj fakturę</button><button class="btn dangerbtn" data-invdel="${esc(inv.key)}">Usuń</button></div>`}</div></details>`}).join("")}
+        :`<div class="invtools"><button class="btn" data-invpdf="${esc(inv.key)}">PDF</button><button class="btn" data-invedit="${esc(inv.key)}">Edytuj fakturę</button><button class="btn dangerbtn" data-invdel="${esc(inv.key)}">Usuń</button></div>`}</div></details>`}).join("")}
 $("#invList").addEventListener("toggle",e=>{const d=e.target.closest("[data-inv]");if(!d)return;d.open?invOpenSet.add(d.dataset.inv):invOpenSet.delete(d.dataset.inv)},true);
 $("#invList").addEventListener("click",async e=>{
   const ed=e.target.closest("[data-invedit]"),dl=e.target.closest("[data-invdel]"),yes=e.target.closest("[data-invdelyes]"),no=e.target.closest("[data-invdelno]");
@@ -1225,6 +1230,29 @@ $("#invList").addEventListener("click",async e=>{
   if(yes){const inv=invoices.find(i=>i.key===yes.dataset.invdelyes);if(!inv)return;yes.disabled=true;yes.textContent="…";yes.closest(".confirm").classList.add("busy");
     try{await post({action:"deleteInvoice",doc:inv.doc});toast(`Usunięto fakturę ${inv.doc}`);invDelAsk=null;invOpenSet.delete(inv.key);if(invEd&&invEd.editKey===inv.key)closeInvEditor();await loadEntries()}
     catch(err){toast("Nie usunięto: "+err.message,true);invDelAsk=null;renderInvoices()}}});
+/* ===== Faktury do PDF (jak „Drukuj” w wersji na komputer): każda faktura od nowej strony =====
+   Standardowa: produkt, ilości i rozdysponowanie na PP; pełna: dodatkowo kody i daty wydań. */
+async function invoicePdf(l,full){const fonts=await loadPdfLibs(),{jsPDF}=window.jspdf,doc=new jsPDF({unit:"mm",format:"a4"}),M=12;
+  doc.addFileToVFS("MS-R.ttf",fonts.reg);doc.addFont("MS-R.ttf","MS","normal");doc.addFileToVFS("MS-B.ttf",fonts.bold);doc.addFont("MS-B.ttf","MS","bold");
+  const pl=n=>n+" "+(n===1?"faktura":n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?"faktury":"faktur");
+  l.forEach((inv,i)=>{let y=M+4;if(i)doc.addPage();
+    if(!i){doc.setFont("MS","bold");doc.setFontSize(15);doc.text("Rozliczenie faktur",M,y);y+=5.5;
+      doc.setFont("MS","normal");doc.setFontSize(9);doc.setTextColor(90);doc.text(`${pl(l.length)} · wydruk ${new Date().toLocaleString("pl-PL")}${me?" · "+me:""}`,M,y);y+=9;doc.setTextColor(0)}
+    doc.setFont("MS","bold");doc.setFontSize(12);doc.text(`${inv.doc} — ${inv.closed?"zamknięta":"otwarta, zostało "+fmtQ(inv.total-inv.used)+" szt."}`,M,y);y+=5;
+    doc.setFont("MS","normal");doc.setFontSize(9);doc.setTextColor(90);doc.text((inv.date?"Wystawiona "+inv.date+" · ":"")+"Przyjęta "+inv.at,M,y);doc.setTextColor(0);y+=2;
+    doc.autoTable({startY:y,margin:{left:M,right:M,top:M,bottom:16},theme:"grid",
+      head:[["Produkt",...(full?["Kod"]:[]),"Na fakturze","Wydano","Rozdysponowanie na PP"]],
+      body:inv.lines.map(x=>[x.name,...(full?[x.code]:[]),fmtQ(x.qty),fmtQ(Math.min(x.used,x.qty)),
+        x.allocs.map(a=>`PP ${a.pp}: ${fmtQ(a.qty)}`+(full?` (${a.at.slice(0,10)})`:"")).join(", ")||"—"]),
+      styles:{font:"MS",fontSize:9,textColor:0,lineColor:150,lineWidth:.2,cellPadding:1.6,overflow:"linebreak"},headStyles:{font:"MS",fontStyle:"bold",fillColor:238,textColor:0},
+      columnStyles:full?{2:{halign:"right",cellWidth:20},3:{halign:"right",cellWidth:16}}:{1:{halign:"right",cellWidth:20},2:{halign:"right",cellWidth:16}}})});
+  const n=doc.getNumberOfPages();
+  for(let k=1;k<=n;k++){doc.setPage(k);doc.setFont("MS","normal");doc.setFontSize(8);doc.setTextColor(120);doc.text("Magazyn QR · Rozliczenie faktur",M,290);doc.text(`Strona ${k} z ${n}`,210-M,290,{align:"right"})}
+  doc.save((l.length===1?"faktura-"+(asciiName(l[0].doc)||"bez_numeru"):"faktury-rozliczenie")+"-"+dayStr(new Date())+".pdf")}
+async function invPdfRun(btn,l){if(!l.length)return toast("Brak faktur na liście",true);const t=btn.textContent;btn.disabled=true;btn.textContent="Tworzę PDF…";
+  try{await invoicePdf(l,$("#invFull").checked);toast(l.length===1?"Faktura zapisana do PDF":`Zapisano ${l.length} faktur do PDF`)}catch(e){toast("Nie udało się zrobić PDF: "+e.message,true)}finally{btn.disabled=false;btn.textContent=t}}
+$("#invPdfAll").onclick=()=>invPdfRun($("#invPdfAll"),invVisible());
+$("#invList").addEventListener("click",e=>{const b=e.target.closest("[data-invpdf]");if(!b)return;const inv=invoices.find(i=>i.key===b.dataset.invpdf);if(inv)invPdfRun(b,[inv])});
 $("#invFilter").onclick=e=>{const b=e.target.closest("[data-f]");if(!b)return;invFilter=b.dataset.f;
   $("#invFilter").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderInvoices()};
 $("#invSearch").oninput=renderInvoices;
