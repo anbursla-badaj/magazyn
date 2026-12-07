@@ -45,7 +45,7 @@
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js.
    Telefon porównuje ją z wersją na stronie i pokazuje „Jest nowa wersja”. */
-const APP_VER = "33";
+const APP_VER = "34";
 const JSQR_URL = "lib/jsQR.js";  // dekoder dla telefonów bez wbudowanego (iPhone)
 /* ====== USTAWIENIA — wklej tutaj swoje dane ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
@@ -506,7 +506,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg
       <div class="row"><input id="pName" placeholder="Nazwa, np. Zegar"><button class="btn primary" id="pAdd">Dodaj</button></div>
     </div>
     <button class="btn" id="qrSelOpen" style="width:100%;margin-top:12px">Pobierz kilka kodów QR naraz (ZIP)</button>
-    <div id="prodList" style="margin-top:12px"></div>
+    <input id="prodSearch" type="search" placeholder="Szukaj produktu — nazwa albo kod" autocomplete="off" style="margin-top:12px" aria-label="Szukaj produktu">
+    <div id="prodList" style="margin-top:8px"></div>
     <div class="qrbar" id="qrBar" hidden><button class="btn" id="qrAll">Wszystkie</button><button class="btn primary" id="qrGet" disabled>Pobierz</button><button class="btn ghost" id="qrCancel" aria-label="Anuluj">✕</button></div>
 
     <h2>Zestawy</h2>
@@ -645,10 +646,14 @@ $("#hSort").onclick=e=>{const b=e.target.closest("[data-s]");if(!b)return;histSo
   $("#hSort").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderHist()};
 let qrSel=null;   // tryb „pobierz kilka”: zbiór zaznaczonych kodów
 function qrBarInfo(){const n=qrSel?qrSel.size:0;$("#qrGet").disabled=!n;$("#qrGet").textContent=n?(n===1?"Pobierz 1 obraz":`Pobierz ${n} (ZIP)`):"Pobierz";
-  $("#qrAll").textContent=qrSel&&items.length&&qrSel.size===items.length?"Odznacz":"Wszystkie"}
-function renderProd(){$("#qrBar").hidden=!qrSel;document.body.classList.toggle("qrsel",!!qrSel);$("#qrSelOpen").hidden=!!qrSel||!items.length;
-  if(qrSel){$("#prodList").innerHTML=items.map(i=>`<label class="prod"><input type="checkbox" data-qs="${esc(i.code)}"${qrSel.has(i.code)?" checked":""}><div class="meta"><div class="nm">${esc(i.name)}</div><div class="code">${esc(i.code)}</div></div></label>`).join("");qrBarInfo();return}
-  if(keepOpen($("#prodList")))return;$("#prodList").innerHTML=items.length?items.map(i=>`<div class="prod"><div class="meta"><div class="nm">${esc(i.name)}</div><div class="code">${esc(i.code)}</div></div><button class="btn" data-qr="${esc(i.code)}" data-nm="${esc(i.name)}">Pobierz QR</button><button class="del" data-ren="${esc(i.code)}" aria-label="Zmień nazwę" title="Zmień nazwę">✎</button><button class="del" data-delitem="${esc(i.code)}" data-nm="${esc(i.name)}" aria-label="Usuń produkt">✕</button></div>`).join(""):`<div class="empty">Brak produktów.</div>`}
+  const vis=prodVisible();$("#qrAll").textContent=qrSel&&vis.length&&vis.every(i=>qrSel.has(i.code))?"Odznacz":"Wszystkie"}
+/* produkty pasujące do wyszukiwania (bez polskich liter też znajdzie: „lodowka” → „Lodówka”) */
+const foldPl=v=>String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l");
+function prodVisible(){const q=foldPl($("#prodSearch").value.trim());return q?items.filter(i=>foldPl(i.name).includes(q)||foldPl(i.code).includes(q)):items}
+function renderProd(){$("#qrBar").hidden=!qrSel;$("#prodSearch").hidden=!items.length;const vis=prodVisible(),nothing=items.length&&!vis.length?`<div class="empty">Nic nie pasuje do „${esc($("#prodSearch").value.trim())}”.</div>`:"";document.body.classList.toggle("qrsel",!!qrSel);$("#qrSelOpen").hidden=!!qrSel||!items.length;
+  if(qrSel){$("#prodList").innerHTML=nothing||vis.map(i=>`<label class="prod"><input type="checkbox" data-qs="${esc(i.code)}"${qrSel.has(i.code)?" checked":""}><div class="meta"><div class="nm">${esc(i.name)}</div><div class="code">${esc(i.code)}</div></div></label>`).join("");qrBarInfo();return}
+  if(keepOpen($("#prodList")))return;$("#prodList").innerHTML=nothing||(items.length?vis.map(i=>`<div class="prod"><div class="meta"><div class="nm">${esc(i.name)}</div><div class="code">${esc(i.code)}</div></div><button class="btn" data-qr="${esc(i.code)}" data-nm="${esc(i.name)}">Pobierz QR</button><button class="del" data-ren="${esc(i.code)}" aria-label="Zmień nazwę" title="Zmień nazwę">✎</button><button class="del" data-delitem="${esc(i.code)}" data-nm="${esc(i.name)}" aria-label="Usuń produkt">✕</button></div>`).join(""):`<div class="empty">Brak produktów.</div>`)}
+$("#prodSearch").addEventListener("input",()=>renderProd());
 
 /* naklejka QR */
 $("#prodList").addEventListener("click",async e=>{
@@ -684,7 +689,7 @@ $("#prodList").onclick=e=>{const b=e.target.closest("[data-qr]");if(!b)return;do
 $("#prodList").addEventListener("change",e=>{const c=e.target.dataset.qs;if(c===undefined||!qrSel)return;e.target.checked?qrSel.add(c):qrSel.delete(c);qrBarInfo()});
 $("#qrSelOpen").onclick=()=>{qrSel=new Set();renderProd()};
 $("#qrCancel").onclick=()=>{qrSel=null;renderProd()};
-$("#qrAll").onclick=()=>{if(!qrSel)return;if(qrSel.size===items.length)qrSel.clear();else items.forEach(i=>qrSel.add(i.code));renderProd()};
+$("#qrAll").onclick=()=>{if(!qrSel)return;const vis=prodVisible();if(vis.every(i=>qrSel.has(i.code)))vis.forEach(i=>qrSel.delete(i.code));else vis.forEach(i=>qrSel.add(i.code));renderProd()};
 $("#qrGet").onclick=async()=>{if(!qrSel||!qrSel.size)return;const l=items.filter(i=>qrSel.has(i.code)),b=$("#qrGet");b.disabled=true;b.textContent="Przygotowuję…";
   try{await downloadQrs(l);toast(l.length===1?"Pobrano obraz QR":`Pobrano ${l.length} kodów QR w jednym pliku ZIP`);qrSel=null;renderProd()}
   catch(er){toast("Nie udało się: "+er.message,true);qrBarInfo()}};
