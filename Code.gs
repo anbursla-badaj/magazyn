@@ -222,8 +222,10 @@ function lteAction(body) {
     const w = where || 'Biuro', pl = place(w);
     if (w !== 'Biuro' && !pl) return json({ ok: false, error: w === 'PP' ? 'Wpisz numer PP' : 'Wpisz, gdzie jest router' });
     const number = cleanText(body.number, 40), typ = String(body.type) === '5G' ? '5G' : 'LTE';
-    l.appendRow([code, number, cleanText(body.operator, 40), typ, w, pl, now, now, cleanText(body.notes, 300), by]);
-    log(code, number, 'Dodano', w, pl, '');
+    // „checked”: data ostatniego sprawdzenia RRRR-MM-DD (np. przy przenoszeniu z dawnego arkusza), inaczej teraz
+    const ck = /^\d{4}-\d{2}-\d{2}$/.test(String(body.checked || '')) ? new Date(body.checked + 'T12:00:00') : now;
+    l.appendRow([code, number, cleanText(body.operator, 40), typ, w, pl, now, isNaN(ck) ? now : ck, cleanText(body.notes, 300), by]);
+    log(code, number, 'Dodano', w, pl, body.checked ? 'sprawdzony ' + body.checked : '');
     return json({ ok: true, code });
   }
   const row = find(body.code);
