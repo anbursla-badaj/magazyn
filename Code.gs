@@ -170,6 +170,94 @@ function newId() {
 
 // Zapytania GET (z PIN-em w adresie) nie są obsługiwane — wszystko idzie POST-em.
 // Parametry adresu są celowo ignorowane, żeby PIN nigdy nie był przetwarzany z URL-a.
+
+// ===== Routery LTE (router + karta SIM jako jedna rzecz, rozpoznawana po numerze telefonu) =====
+// Arkusz "LTE":      Kod | Numer | Operator | Typ | Gdzie | Miejsce | Od | Sprawdzone | Uwagi | Kto
+// Arkusz "LTE ruch": Data | Kod | Numer | Akcja | Gdzie | Miejsce | Kto | Uwagi
+// Gdzie: PP (Miejsce = numer PP i miejscowość) / Biuro / Inne (Miejsce = opis, np. „zastępczy Łódź”).
+const LTE_WHERE = { pp: 'PP', biuro: 'Biuro', inne: 'Inne' };
+function lteSheets() {
+  const ss = SpreadsheetApp.getActive();
+  let l = ss.getSheetByName('LTE'), h = ss.getSheetByName('LTE ruch');
+  if (!l) {
+    l = ss.insertSheet('LTE');
+    l.appendRow(['Kod', 'Numer', 'Operator', 'Typ', 'Gdzie', 'Miejsce', 'Od', 'Sprawdzone', 'Uwagi', 'Kto']);
+    l.setFrozenRows(1); l.getRange('A:F').setNumberFormat('@'); l.getRange('I:J').setNumberFormat('@');
+    l.getRange('G:H').setNumberFormat('yyyy-mm-dd hh:mm');
+  }
+  if (!h) {
+    h = ss.insertSheet('LTE ruch');
+    h.appendRow(['Data', 'Kod', 'Numer', 'Akcja', 'Gdzie', 'Miejsce', 'Kto', 'Uwagi']);
+    h.setFrozenRows(1); h.getRange('B:H').setNumberFormat('@'); h.getRange('A:A').setNumberFormat('yyyy-mm-dd hh:mm');
+  }
+  return { l, h };
+}
+// tekst od użytkownika: bez wiodących znaków formuły (=, +, -, @), żeby arkusz nie potraktował go jak formuły
+function cleanText(v, max) {
+  let t = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || 200);
+  if (/^[=+\-@]/.test(t)) t = "'" + t;
+  return t;
+}
+const unq = v => String(v == null ? '' : v).replace(/^'/, '');
+function lteDate(d, tz) { return d instanceof Date ? Utilities.formatDate(d, tz, 'yyyy-MM-dd HH:mm') : unq(d); }
+function readLte() {
+  const tz = Session.getScriptTimeZone(); lteSheets();
+  const routers = rows('LTE').filter(r => r[0]).map(r => ({ code: unq(r[0]), number: unq(r[1]), operator: unq(r[2]), type: unq(r[3]) || 'LTE',
+    where: unq(r[4]) || 'Biuro', place: unq(r[5]), since: lteDate(r[6], tz), checked: lteDate(r[7], tz), notes: unq(r[8]), by: unq(r[9]) }));
+  const hist = rows('LTE ruch').filter(r => r[1]).slice(-3000).reverse().map(r => ({ at: lteDate(r[0], tz), code: unq(r[1]), number: unq(r[2]),
+    action: unq(r[3]), where: unq(r[4]), place: unq(r[5]), by: unq(r[6]), notes: unq(r[7]) }));
+  return json({ ok: true, routers, history: hist });
+}
+function lteAction(body) {
+  const { l, h } = lteSheets(), all = rows('LTE'), now = new Date(), by = cleanText(body.by, 60);
+  const find = code => { for (let i = 0; i < all.length; i++) if (unq(all[i][0]) === String(code || '')) return i + 2; return -1; };
+  const where = LTE_WHERE[String(body.where || '').toLowerCase()];
+  const place = w => w === 'Biuro' ? '' : cleanText(body.place, 120);
+  const log = (code, number, action, w, pl, notes) => h.appendRow([now, code, number, action, w || '', pl || '', by, cleanText(notes, 300)]);
+  if (body.action === 'lteAdd') {
+    const digits = String(body.number || '').replace(/\D/g, '');
+    if (digits.length < 9) return json({ ok: false, error: 'Wpisz pełny numer telefonu karty SIM' });
+    const code = 'LTE-' + digits;
+    if (find(code) > 0) return json({ ok: false, error: 'Router z numerem ' + body.number + ' już jest' });
+    const w = where || 'Biuro', pl = place(w);
+    if (w !== 'Biuro' && !pl) return json({ ok: false, error: w === 'PP' ? 'Wpisz numer PP' : 'Wpisz, gdzie jest router' });
+    const number = cleanText(body.number, 40), typ = String(body.type) === '5G' ? '5G' : 'LTE';
+    l.appendRow([code, number, cleanText(body.operator, 40), typ, w, pl, now, now, cleanText(body.notes, 300), by]);
+    log(code, number, 'Dodano', w, pl, '');
+    return json({ ok: true, code });
+  }
+  const row = find(body.code);
+  if (row < 0) return json({ ok: false, error: 'Nie znaleziono routera — odśwież listę' });
+  const cur = all[row - 2], code = unq(cur[0]), number = unq(cur[1]);
+  if (body.action === 'lteMove') {
+    if (!where) return json({ ok: false, error: 'Wybierz, gdzie jest router' });
+    const pl = place(where);
+    if (where !== 'Biuro' && !pl) return json({ ok: false, error: where === 'PP' ? 'Wpisz numer PP' : 'Wpisz, gdzie jest router' });
+    l.getRange(row, 5, 1, 4).setValues([[where, pl, now, now]]); l.getRange(row, 10).setValue(by);
+    log(code, number, where === 'PP' ? 'Wydano na PP' : where === 'Biuro' ? 'Zwrot do biura' : 'Przekazano', where, pl, body.notes);
+    return json({ ok: true });
+  }
+  if (body.action === 'lteCheck') {
+    l.getRange(row, 8).setValue(now);
+    log(code, number, 'Sprawdzono — jest na miejscu', unq(cur[4]), unq(cur[5]), body.notes);
+    return json({ ok: true });
+  }
+  if (body.action === 'lteEdit') {
+    const nr = cleanText(body.number, 40);
+    if (String(nr).replace(/\D/g, '').length < 9) return json({ ok: false, error: 'Wpisz pełny numer telefonu karty SIM' });
+    l.getRange(row, 2, 1, 3).setValues([[nr, cleanText(body.operator, 40), String(body.type) === '5G' ? '5G' : 'LTE']]);
+    l.getRange(row, 9).setValue(cleanText(body.notes, 300));
+    log(code, nr, 'Zmieniono dane', unq(cur[4]), unq(cur[5]), '');
+    return json({ ok: true });
+  }
+  if (body.action === 'lteDelete') {
+    l.deleteRow(row);
+    log(code, number, 'Usunięto z listy', unq(cur[4]), unq(cur[5]), '');
+    return json({ ok: true });
+  }
+  return json({ ok: false, error: 'Nieznana operacja' });
+}
+
 function doGet() {
   return json({ ok: false, error: 'Nieobsługiwane zapytanie — odśwież aplikację' });
 }
@@ -181,11 +269,13 @@ function doPost(e) {
   if (bad) return bad;
   if (body.action === 'items') return readItems();
   if (body.action === 'entries') return readEntries(body.limit);
+  if (body.action === 'lteList') return readLte();
   const ss = SpreadsheetApp.getActive();
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     ensureColumns();
+    if (/^lte(Add|Move|Check|Edit|Delete)$/.test(String(body.action))) return lteAction(body);
     if (body.action === 'addItem') {
       const code = String(body.code || '').trim(), name = String(body.name || '').trim();
       if (!code || !name) return json({ ok: false, error: 'Brak kodu lub nazwy' });

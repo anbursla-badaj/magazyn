@@ -43,7 +43,7 @@
 /* Wersja na komputer. Te same dane co w telefonie (ten sam Apps Script i ta sama tabela),
    ale osobna strona — wersja na telefon nie jest tu w ogóle zmieniana.
    Przy każdej zmianie podnieś PC_VER (komputer pokaże „Jest nowa wersja”). */
-const PC_VER = "14";
+const PC_VER = "15";
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";
 </script>
 <style>
@@ -127,7 +127,7 @@ tr.low td{background:var(--warn-bg)}
 .cellin{width:80px;padding:3px 6px;text-align:right}
 .more{display:block;margin:10px auto 0}
 /* --- pulpit --- */
-.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;cursor:pointer;text-align:left;font:inherit;color:inherit}
 .tile:hover{border-color:var(--muted)}
 .tile b{display:block;font:700 34px var(--display);line-height:1.1}
@@ -210,6 +210,17 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
   .lblpage:last-child{break-after:auto;page-break-after:auto}
 }
 
+/* --- routery LTE --- */
+.wtag{font:700 11px var(--body);text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.wtag.Biuro{background:#e1f3e3;color:#1f6b2a}.wtag.PP{background:#e3ecf9;color:#1d4f91}.wtag.Inne{background:#f3e6f7;color:#6b2a80}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .wtag.Biuro{background:#1d3a22;color:#8fd49b}:root:not([data-theme="light"]) .wtag.PP{background:#1f3047;color:#9cc2f2}:root:not([data-theme="light"]) .wtag.Inne{background:#3a2442;color:#d9a6ea}}
+:root[data-theme="dark"] .wtag.Biuro{background:#1d3a22;color:#8fd49b}:root[data-theme="dark"] .wtag.PP{background:#1f3047;color:#9cc2f2}:root[data-theme="dark"] .wtag.Inne{background:#3a2442;color:#d9a6ea}
+.t5g{font:700 11px var(--body);padding:1px 6px;border-radius:4px;border:1px solid var(--accent);margin-left:6px}
+.stale{color:var(--err);font-weight:600}
+.lacts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.lmove{border:1px dashed var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.lform{display:flex;flex-direction:column;gap:10px}.lform label{display:flex;flex-direction:column;gap:4px}
+.lhist div{padding:6px 0;border-top:1px solid var(--line);font-size:14px}.lhist small{display:block;color:var(--muted)}
 /* --- okno „Wygląd” --- */
 body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg,none) center/cover no-repeat;pointer-events:none}
 .wbgs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -250,6 +261,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg
     <button data-v="hist">Historia</button>
     <button data-v="fakt">Faktury <span class="cnt" id="invCnt" hidden></span></button>
     <button data-v="prod">Produkty i etykiety</button>
+    <button data-v="lte">Routery LTE <span class="cnt" id="lteCnt" hidden title="do sprawdzenia"></span></button>
   </nav>
   <div class="sidefoot">
     <button id="who"></button>
@@ -349,6 +361,21 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg
 </section>
 
 <!-- PRODUKTY I ETYKIETY -->
+
+<!-- ROUTERY LTE -->
+<section id="v-lte" hidden>
+  <div class="top"><h1>Routery LTE</h1>
+    <button class="btn" id="lteQr" disabled>Pobierz kody QR</button>
+    <button class="btn" id="lteXlsx">Pobierz do Excela</button>
+    <button class="btn primary" id="lteNew">+ Dodaj router</button></div>
+  <div class="bar">
+    <div class="seg" id="lteFilter"><button data-f="all" aria-pressed="true">Wszystkie</button><button data-f="Biuro" aria-pressed="false">Biuro</button><button data-f="PP" aria-pressed="false">PP</button><button data-f="Inne" aria-pressed="false">Inne</button><button data-f="check" aria-pressed="false">Do sprawdzenia</button></div>
+    <input id="lteQ" class="grow" placeholder="Szukaj: numer, PP, miejscowość, uwagi…">
+  </div>
+  <div class="split"><div class="tbl" id="lteTbl"></div><div class="panel detail" id="lteDetail"></div></div>
+  <p class="note">Router razem z kartą SIM, rozpoznawany po numerze telefonu. „Do sprawdzenia” = nie sprawdzany od ponad 30 dni. Kod QR routera skanujesz telefonem w „Skanuj” — otworzy się jego karta.</p>
+  <datalist id="ltePlaces"></datalist>
+</section>
 <section id="v-prod" hidden>
   <div class="top"><h1>Produkty i etykiety</h1></div>
   <div class="panel" style="margin-bottom:16px">
@@ -404,7 +431,7 @@ function askPin(msg){
     <button class="btn primary" id="pinOk">Wejdź</button></div>`;
   document.body.append(d);$("#pinIn").focus();
   const ok=()=>{const v=$("#pinIn").value.trim();if(!v)return $("#pinIn").focus();pin=v;ls.set("mqr_pin",v);
-    me=$("#pinName").value.trim();ls.set("mqr_name",me);renderWho();d.remove();loadAll()};
+    me=$("#pinName").value.trim();ls.set("mqr_name",me);renderWho();d.remove();loadAll();loadLte()};
   $("#pinOk").onclick=ok;d.addEventListener("keydown",e=>{if(e.key==="Enter")ok()})}
 function badPin(){pin="";ls.set("mqr_pin","");askPin("Zły PIN. Wpisz go jeszcze raz.")}
 function renderWho(){$("#who").textContent=me?"Ty: "+me:"Ustaw swoje imię"}
@@ -452,14 +479,14 @@ function loadAll(silent){
   catch(e){if(!e.pin)toast((silent?"Nie udało się odświeżyć: ":"Nie można pobrać danych: ")+e.message,true)}
   finally{loading=null}})();
   return loading}
-$("#refresh").onclick=async()=>{await loadAll();toast("Odświeżono")};
+$("#refresh").onclick=async()=>{await Promise.all([loadAll(),loadLte(true)]);toast("Odświeżono")};
 /* odświeżanie w tle co 2 min i po powrocie do okna */
 setInterval(()=>{if(!document.hidden&&pin)loadAll(true)},120000);
 window.addEventListener("focus",()=>{if(pin&&Date.now()-lastLoad>60000)loadAll(true)});
 
 /* odświeżenie w tle nie może zabrać kursora z pola, w którym ktoś pisze */
 let pendingRender=false;
-function busyTyping(){const a=document.activeElement;return a&&a.closest&&a.closest(".tbl,#opRows,#fDetail")&&/INPUT|SELECT/.test(a.tagName)}
+function busyTyping(){const a=document.activeElement;return a&&a.closest&&a.closest(".tbl,#opRows,#fDetail,#lteDetail")&&/INPUT|SELECT/.test(a.tagName)}
 function renderSafe(){if(busyTyping()){pendingRender=true;return}pendingRender=false;render()}
 document.addEventListener("focusout",()=>setTimeout(()=>{if(pendingRender&&!busyTyping())renderSafe()},50));
 
@@ -502,7 +529,7 @@ const allocText=e=>{const a=allocOf.get(e.id);if(!a)return"";
   return a.list.map(x=>a.list.length>1||a.free?`${x.doc} (${fmtQ(x.qty)})`:x.doc).join(", ")+(a.free?`, bez faktury (${fmtQ(a.free)})`:"")};
 
 /* ===== nawigacja ===== */
-const VIEWS=["pulpit","stany","ops","hist","fakt","prod"];
+const VIEWS=["pulpit","stany","ops","hist","fakt","prod","lte"];
 let view="pulpit";
 function go(v){if(!VIEWS.includes(v))v="pulpit";view=v;
   VIEWS.forEach(k=>$("#v-"+k).hidden=k!==v);
@@ -515,7 +542,7 @@ function render(){
   const low=items.filter(isLow).length,open=invoices.filter(i=>!i.closed).length;
   $("#lowCnt").hidden=!low;$("#lowCnt").textContent=low;$("#invCnt").hidden=!open;$("#invCnt").textContent=open;
   if(!loaded)return;
-  ({pulpit:renderPulpit,stany:renderStany,ops:renderOpsAux,hist:renderHist,fakt:renderFakt,prod:renderProd})[view]()}
+  ({pulpit:renderPulpit,stany:renderStany,ops:renderOpsAux,hist:renderHist,fakt:renderFakt,prod:renderProd,lte:renderLte})[view]()}
 
 /* sortowanie tabel: klik w nagłówek */
 function sortRows(list,key,dir,get){const m=dir==="asc"?1:-1;
@@ -535,7 +562,8 @@ function renderPulpit(){
     <button class="tile" data-go="stany"><span class="label">Produkty</span><b>${fmtQ(items.length)}</b><span class="note">${fmtQ(Object.values(stock).reduce((a,x)=>a+Math.max(0,x),0))} szt. na stanie</span></button>
     <button class="tile${low.length?" warn":""}" data-go="stany" data-low="1"><span class="label">Do zamówienia</span><b>${low.length}</b><span class="note">stan na minimum lub niżej</span></button>
     <button class="tile${open.length?" warn":""}" data-go="fakt"><span class="label">Otwarte faktury</span><b>${open.length}</b><span class="note">${fmtQ(open.reduce((a,i)=>a+i.total-i.used,0))} szt. do rozliczenia</span></button>
-    <button class="tile" data-go="hist"><span class="label">Wydano</span><b>${fmtQ(wToday)}</b><span class="note">dziś · ${fmtQ(w7)} szt. w 7 dni</span></button>`;
+    <button class="tile" data-go="hist"><span class="label">Wydano</span><b>${fmtQ(wToday)}</b><span class="note">dziś · ${fmtQ(w7)} szt. w 7 dni</span></button>
+    <button class="tile${lteRouters.some(lteStale)?" warn":""}" data-go="lte"><span class="label">Routery LTE</span><b>${lteRouters.length}</b><span class="note">${lteRouters.filter(r=>r.where==="Biuro").length} w biurze · ${lteRouters.filter(r=>r.where==="PP").length} na PP · ${lteRouters.filter(r=>r.where==="Inne").length} inne</span></button>`;
   $("#pLow").innerHTML=low.length?`<table><thead><tr><th>Produkt</th><th class="n">Stan</th><th class="n">Min</th><th class="n">Max</th><th class="n">Zamówić</th></tr></thead><tbody>${
     low.sort((a,b)=>(stanOf(a.code)-a.min)-(stanOf(b.code)-b.min)).map(i=>`<tr><td>${esc(i.name)}</td><td class="n${stanOf(i.code)<0?" neg":""}">${fmtQ(stanOf(i.code))}</td><td class="n">${fmtQ(i.min)}</td><td class="n">${i.max?fmtQ(i.max):"—"}</td><td class="n">${orderQty(i)?`<b>${fmtQ(orderQty(i))}</b>`:'<span class="sub">ustaw max</span>'}</td></tr>`).join("")}</tbody></table>`
     :`<div class="empty">${items.some(i=>i.min>0)?"Wszystkiego wystarczy 👍":"Ustaw minimum przy produktach w „Stany”, a tu pojawi się lista do zamówienia."}</div>`;
@@ -1038,6 +1066,113 @@ document.addEventListener("click",async e=>{const b=e.target.closest(".orderPdf"
   const t=b.textContent;b.disabled=true;b.textContent="Tworzę PDF…";
   try{await orderPdf(l);toast("Zamówienie zapisane (PDF)")}catch(er){toast("Nie udało się zrobić PDF: "+er.message,true)}finally{b.disabled=false;b.textContent=t}});
 
+/* ===== Routery LTE ===== */
+let lteRouters=[],lteHist=[],lteLoaded=false,lteFilt="all",lteSel=null,lteMode=null,lteMoveTo=null,lteDel=false;const lteChk=new Set();
+const LTE_STALE_DAYS=30;
+const daysSince=t=>t?Math.floor((Date.now()-new Date(t.replace(" ","T")).getTime())/864e5):null;
+const shortD=t=>t?t.slice(8,10)+"."+t.slice(5,7)+"."+t.slice(2,4):"";
+const lteStale=r=>{const d=daysSince(r.checked);return d===null||d>LTE_STALE_DAYS};
+const ltePlaceText=r=>r.where==="Biuro"?"W biurze":r.where==="PP"?"PP "+r.place:r.place||"Inne";
+const foldPl=v=>String(v).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ł/g,"l");
+const fmtTel=v=>{const d=String(v).replace(/\D/g,"");return /^\d{9}$/.test(d)?d.replace(/^(\d{3})(\d{3})(\d{3})$/,"$1-$2-$3"):String(v).trim()};
+function lteHistText(h){const pl=h.where==="Biuro"?"biuro":h.where==="PP"?"PP "+h.place:h.place;
+  return h.action==="Wydano na PP"?"Wydano na PP "+h.place:h.action==="Przekazano"?"Przekazano: "+h.place:h.action==="Dodano"?"Dodano ("+pl+")":h.action}
+async function loadLte(own){if(!pin)return;try{const j=await post({action:"lteList"});
+  lteRouters=j.routers.sort((a,b)=>a.number.localeCompare(b.number,"pl",{numeric:true}));lteHist=j.history;lteLoaded=true;
+  const st=lteRouters.filter(lteStale).length;$("#lteCnt").hidden=!st;$("#lteCnt").textContent=st;
+  if(own===true){if(document.activeElement&&$("#lteDetail").contains(document.activeElement))document.activeElement.blur();render()}else renderSafe()}
+  catch(e){if(!e.pin)toast("Nie można pobrać routerów: "+e.message,true)}}
+function lteList(){const q=foldPl($("#lteQ").value.trim());
+  return lteRouters.filter(r=>(lteFilt==="all"||(lteFilt==="check"?lteStale(r):r.where===lteFilt))&&(!q||foldPl([r.number,r.number.replace(/\D/g,""),r.operator,r.place,r.notes,r.type].join(" ")).includes(q)))}
+const lteSort={key:"number",dir:"asc"};
+function renderLte(){
+  $$("#lteFilter button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.f===lteFilt));
+  const places=new Set();lteRouters.forEach(r=>r.where!=="Biuro"&&r.place&&places.add(r.place));lteHist.forEach(h=>h.where!=="Biuro"&&h.place&&places.add(h.place));
+  $("#ltePlaces").innerHTML=[...places].sort((a,b)=>a.localeCompare(b,"pl",{numeric:true})).slice(0,500).map(p=>`<option value="${esc(p)}">`).join("");
+  for(const c of lteChk)if(!lteRouters.some(r=>r.code===c))lteChk.delete(c);
+  const l=sortRows(lteList(),lteSort.key,lteSort.dir,(r,k)=>k==="since"||k==="checked"?(r[k]||""):r[k]||""),allOn=l.length&&l.every(r=>lteChk.has(r.code));
+  $("#lteTbl").innerHTML=!lteLoaded?`<div class="empty">Ładuję…</div>`:!lteRouters.length?`<div class="empty">Nie ma jeszcze routerów. Dodaj pierwszy przyciskiem „+ Dodaj router”.</div>`:!l.length?`<div class="empty">Nic nie pasuje.</div>`
+    :`<table><thead><tr><th style="width:34px"><input type="checkbox" id="lteAll" title="Zaznacz wszystkie widoczne"${allOn?" checked":""}></th>${th("Numer","number",lteSort)}${th("Operator","operator",lteSort)}${th("Gdzie","where",lteSort)}${th("Miejsce","place",lteSort)}${th("Od","since",lteSort)}${th("Sprawdzony","checked",lteSort)}</tr></thead><tbody>${
+    l.map(r=>{const d=daysSince(r.since),c=daysSince(r.checked);return `<tr data-lte="${esc(r.code)}" class="${r.code===lteSel?"sel":""}" style="cursor:pointer"><td><input type="checkbox" data-lchk="${esc(r.code)}"${lteChk.has(r.code)?" checked":""}></td>
+      <td class="code" style="color:var(--fg)"><b>${esc(r.number)}</b>${r.type==="5G"?'<span class="t5g">5G</span>':""}</td><td>${esc(r.operator)}</td><td><span class="wtag ${esc(r.where)}">${esc(r.where)}</span></td><td>${esc(r.where==="Biuro"?"":r.place)}</td>
+      <td class="sub" title="${esc(r.since)}">${esc(shortD(r.since))}${d!==null?` · ${d} d.`:""}</td><td class="sub" title="${esc(r.checked)}">${c===null?'<span class="stale">nigdy</span>':c>LTE_STALE_DAYS?`<span class="stale">${esc(shortD(r.checked))}</span>`:esc(shortD(r.checked))}${r.notes?' <span title="'+esc(r.notes)+'">📝</span>':""}</td></tr>`}).join("")}</tbody></table>`;
+  const k=lteChk.size;$("#lteQr").disabled=!k;$("#lteQr").textContent=!k?"Pobierz kody QR":k===1?"Pobierz kod QR (PNG)":`Pobierz kody QR (${k}, ZIP)`;
+  renderLteDetail()}
+function renderLteDetail(){const box=$("#lteDetail");
+  if(lteMode==="add"||lteMode==="edit"){const r=lteMode==="edit"&&lteRouters.find(x=>x.code===lteSel);
+    if(box.querySelector(".lform"))return;
+    box.innerHTML=`<h3>${r?"Edycja routera":"Nowy router"}</h3><div class="lform">
+      <label><span class="label">Numer telefonu karty SIM</span><input id="lfNumber" value="${esc(r?r.number:"")}" placeholder="np. 451-050-071" autocomplete="off"></label>
+      <label><span class="label">Operator</span><select id="lfOp">${["Orange","Plus","T-Mobile","Play","Inny"].map(o=>`<option${r&&r.operator===o?" selected":""}>${o}</option>`).join("")}</select></label>
+      <label><span class="label">Typ</span><select id="lfType"><option${r&&r.type==="LTE"?" selected":""}>LTE</option><option${r&&r.type==="5G"?" selected":""}>5G</option></select></label>
+      ${r?"":`<label><span class="label">Gdzie jest teraz</span><select id="lfWhere"><option value="biuro">Biuro</option><option value="pp">PP</option><option value="inne">Inne</option></select></label>
+      <label id="lfPlaceBox" hidden><span class="label" id="lfPlaceLbl">Numer PP i miejscowość</span><input id="lfPlace" list="ltePlaces" autocomplete="off"></label>`}
+      <label><span class="label">Uwagi (opcjonalnie)</span><input id="lfNotes" value="${esc(r?r.notes:"")}" autocomplete="off"></label>
+      <div class="bar" style="margin:4px 0 0;justify-content:flex-end"><button class="btn" data-lfno>Anuluj</button><button class="btn primary" data-lfok>${r?"Zapisz zmiany":"Zapisz router"}</button></div></div>`;
+    $("#lfNumber").focus();return}
+  const r=lteRouters.find(x=>x.code===lteSel);
+  if(!r){box.innerHTML=`<div class="empty">${lteRouters.length?"Wybierz router z listy.":"Dodaj pierwszy router."}</div>`;return}
+  const a=document.activeElement;if((lteMoveTo||lteDel)&&box.querySelector(".lmove,.confirm")&&a&&box.contains(a))return;
+  const d=daysSince(r.since),c=daysSince(r.checked),hist=lteHist.filter(h=>h.code===r.code).slice(0,40);
+  box.innerHTML=`<h3>${esc(r.number)}${r.type==="5G"?'<span class="t5g">5G</span>':""}</h3><div class="note">${esc(r.operator)} · kod QR: ${esc(r.code)}</div>
+    <div style="margin-top:10px;font-size:17px;font-weight:600">📍 ${esc(ltePlaceText(r))}</div>
+    <div class="note">${d!==null?`od ${esc(r.since)} (${d} dni)`:""}${r.by?` · ${esc(r.by)}`:""}</div>
+    <div class="note">${c===null?'<span class="stale">Jeszcze nie sprawdzany</span>':`Sprawdzony: ${esc(r.checked)}${c>LTE_STALE_DAYS?` · <span class="stale">${c} dni temu</span>`:""}`}</div>
+    ${r.notes?`<div class="note">Uwagi: ${esc(r.notes)}</div>`:""}
+    ${lteMoveTo?`<div class="lmove"><b>${lteMoveTo==="pp"?"Wydaj na PP":lteMoveTo==="biuro"?"Zwrot do biura":"Przekaż gdzie indziej"}</b>
+      ${lteMoveTo==="biuro"?"":`<input id="lmPlace" list="ltePlaces" autocomplete="off" placeholder="${lteMoveTo==="pp"?"Numer PP i miejscowość, np. 1881 Gliwice":"Gdzie? np. zastępczy Łódź, u Dawida"}">`}
+      <input id="lmNotes" autocomplete="off" placeholder="Uwagi (opcjonalnie)">
+      <div class="bar" style="margin:0;justify-content:flex-end"><button class="btn" data-lmno>Anuluj</button><button class="btn primary" data-lmok>Zapisz</button></div></div>`
+    :`<div class="lacts"><button class="btn" data-lm="pp">Na PP</button><button class="btn" data-lm="biuro"${r.where==="Biuro"?" disabled":""}>Do biura</button><button class="btn" data-lm="inne">Inne</button><button class="btn primary" data-lcheck>✓ Sprawdzone</button></div>`}
+    <div class="lacts" style="margin-top:0"><button class="btn small" data-lqr>Kod QR (PNG)</button><button class="btn small" data-ledit>Edytuj</button>
+      ${lteDel?`<span class="confirm">Usunąć router? <button class="btn small danger" data-ldelyes>Tak</button><button class="btn small" data-ldelno>Nie</button></span>`:`<button class="btn small danger" data-ldel>Usuń</button>`}</div>
+    <h4 style="margin:14px 0 4px">Historia</h4><div class="lhist">${hist.length?hist.map(h=>`<div>${esc(lteHistText(h))}${h.notes?` <i>(${esc(h.notes)})</i>`:""}<small>${esc(h.at)} · ${esc(h.by)}</small></div>`).join(""):'<div class="note">Brak wpisów.</div>'}</div>`;
+  if(lteMoveTo){const f=$("#lmPlace")||$("#lmNotes");f.focus()}}
+onSort($("#lteTbl"),lteSort,renderLte);
+$("#lteFilter").onclick=e=>{const b=e.target.closest("[data-f]");if(b){lteFilt=b.dataset.f;renderLte()}};
+$("#lteQ").oninput=renderLte;
+$("#lteNew").onclick=()=>{lteMode="add";lteMoveTo=null;$("#lteDetail").innerHTML="";renderLteDetail()};
+$("#lteTbl").addEventListener("change",e=>{if(e.target.id==="lteAll"){lteList().forEach(r=>e.target.checked?lteChk.add(r.code):lteChk.delete(r.code));renderLte();return}
+  const c=e.target.dataset.lchk;if(c!==undefined){e.target.checked?lteChk.add(c):lteChk.delete(c);renderLte()}});
+$("#lteTbl").addEventListener("click",e=>{if(e.target.matches("input[type=checkbox]")||e.target.closest("th"))return;const tr=e.target.closest("tr[data-lte]");if(!tr)return;
+  if(lteMode&&!confirm("Porzucić niezapisany formularz?"))return;lteSel=tr.dataset.lte;lteMode=null;lteMoveTo=null;lteDel=false;$("#lteDetail").innerHTML="";renderLte()});
+$("#lteQr").onclick=async()=>{const l=lteRouters.filter(r=>lteChk.has(r.code));if(!l.length)return;const b=$("#lteQr"),t=b.textContent;b.disabled=true;b.textContent="Przygotowuję…";
+  try{await downloadQrs(l.map(r=>({code:r.code,name:`LTE ${r.number} ${r.operator}`})))}catch(er){toast(er.message,true)}finally{b.disabled=false;b.textContent=t}};
+$("#lteXlsx").onclick=()=>{const l=lteList();if(!l.length)return toast("Brak routerów",true);
+  saveXlsx("routery-LTE","Routery LTE",["Numer","Operator","Typ","Gdzie","Miejsce","Od","Sprawdzony","Uwagi","Kod QR"],l.map(r=>[r.number,r.operator,r.type,r.where,r.where==="Biuro"?"":r.place,r.since,r.checked,r.notes,r.code]),[16,11,7,8,32,17,17,36,16])};
+$("#lteDetail").addEventListener("change",e=>{if(e.target.id==="lfWhere"){const w=e.target.value;$("#lfPlaceBox").hidden=w==="biuro";$("#lfPlaceLbl").textContent=w==="pp"?"Numer PP i miejscowość":"Gdzie jest (np. zastępczy Łódź)";if(w!=="biuro")$("#lfPlace").focus()}});
+$("#lteDetail").addEventListener("keydown",e=>{if(e.key!=="Enter"||e.target.tagName!=="INPUT")return;e.preventDefault();const b=$("#lteDetail [data-lmok]")||$("#lteDetail [data-lfok]");if(b)b.click()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&view==="lte"&&(lteMode||lteMoveTo||lteDel)){lteMode=null;lteMoveTo=null;lteDel=false;$("#lteDetail").innerHTML="";renderLteDetail()}});
+$("#lteDetail").addEventListener("click",async e=>{const t=e.target,r=lteRouters.find(x=>x.code===lteSel);
+  if(t.closest("[data-lfno]")){lteMode=null;$("#lteDetail").innerHTML="";renderLteDetail();return}
+  if(t.closest("[data-lfok]")){const b=t.closest("[data-lfok]"),number=fmtTel($("#lfNumber").value),edit=lteMode==="edit";
+    if(number.replace(/\D/g,"").length<9){$("#lfNumber").focus();return toast("Wpisz pełny numer telefonu karty SIM",true)}
+    const where=edit?"":$("#lfWhere").value,place=edit?"":$("#lfPlace").value.trim();
+    if(!edit&&where!=="biuro"&&!place){$("#lfPlace").focus();return toast(where==="pp"?"Wpisz numer PP":"Wpisz, gdzie jest router",true)}
+    b.disabled=true;b.textContent="Zapisuję…";
+    try{const body={number,operator:$("#lfOp").value,type:$("#lfType").value,notes:$("#lfNotes").value.trim(),by:me};
+      if(edit)await post({...body,action:"lteEdit",code:lteSel});else{const j=await post({...body,action:"lteAdd",where,place});lteSel=j.code}
+      toast(edit?"Zapisano zmiany":`Dodano router ${number}`);lteMode=null;$("#lteDetail").innerHTML="";await loadLte(true)}
+    catch(er){toast("Nie zapisano: "+er.message,true);b.disabled=false;b.textContent=edit?"Zapisz zmiany":"Zapisz router"}return}
+  if(!r)return;
+  const m=t.closest("[data-lm]");if(m){lteMoveTo=m.dataset.lm;renderLteDetail();return}
+  if(t.closest("[data-lmno]")){lteMoveTo=null;renderLteDetail();return}
+  if(t.closest("[data-lmok]")){const b=t.closest("[data-lmok]"),place=$("#lmPlace")?$("#lmPlace").value.trim():"";
+    if(lteMoveTo!=="biuro"&&!place){$("#lmPlace").focus();return toast(lteMoveTo==="pp"?"Wpisz numer PP":"Wpisz, gdzie jest router",true)}
+    b.disabled=true;b.textContent="Zapisuję…";
+    try{await post({action:"lteMove",code:r.code,where:lteMoveTo,place,notes:$("#lmNotes").value.trim(),by:me});
+      toast(lteMoveTo==="pp"?`Router ${r.number} wydany na PP ${place}`:lteMoveTo==="biuro"?`Router ${r.number} wrócił do biura`:`Router ${r.number}: ${place}`);lteMoveTo=null;await loadLte(true)}
+    catch(er){toast("Nie zapisano: "+er.message,true);b.disabled=false;b.textContent="Zapisz"}return}
+  if(t.closest("[data-lcheck]")){const b=t.closest("[data-lcheck]");b.disabled=true;
+    try{await post({action:"lteCheck",code:r.code,by:me});toast("Zapisano: router jest na miejscu ✓");await loadLte(true)}catch(er){toast("Nie zapisano: "+er.message,true);b.disabled=false}return}
+  if(t.closest("[data-lqr]")){downloadQrs([{code:r.code,name:`LTE ${r.number} ${r.operator}`}]).catch(er=>toast(er.message,true));return}
+  if(t.closest("[data-ledit]")){lteMode="edit";lteMoveTo=null;$("#lteDetail").innerHTML="";renderLteDetail();return}
+  if(t.closest("[data-ldel]")){lteDel=true;renderLteDetail();return}
+  if(t.closest("[data-ldelno]")){lteDel=false;renderLteDetail();return}
+  if(t.closest("[data-ldelyes]")){const b=t.closest("[data-ldelyes]");b.disabled=true;
+    try{await post({action:"lteDelete",code:r.code,by:me});toast(`Usunięto router ${r.number}`);lteSel=null;lteDel=false;lteChk.delete(r.code);await loadLte(true)}catch(er){toast("Nie usunięto: "+er.message,true);lteDel=false;renderLteDetail()}}});
+setInterval(()=>{if(!document.hidden&&pin)loadLte()},120000);
+
 /* ===== druk ===== */
 function printDoc(html,size){
   $("#pageStyle").textContent=size==="A4"?"@page{size:A4;margin:12mm}":`@page{size:${size};margin:0}`;
@@ -1124,7 +1259,7 @@ $("#phoneQr").onclick=()=>{const url=new URL("../",location.href).href;
 renderOps();
 go(location.hash.slice(1)||"pulpit");
 window.addEventListener("hashchange",()=>{const v=location.hash.slice(1);if(v&&v!==view)go(v)});
-if(pin)loadAll();else askPin();
+if(pin){loadAll();loadLte()}else askPin();
 </script>
 </body>
 </html>
