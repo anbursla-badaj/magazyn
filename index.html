@@ -45,7 +45,7 @@
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js.
    Telefon porównuje ją z wersją na stronie i pokazuje „Jest nowa wersja”. */
-const APP_VER = "35";
+const APP_VER = "36";
 const JSQR_URL = "lib/jsQR.js";  // dekoder dla telefonów bez wbudowanego (iPhone)
 /* ====== USTAWIENIA — wklej tutaj swoje dane ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx_l3IXdsc9yk0NrP27OX9__7Dij8gnpiuG3XyWeDsgG0oDVVVV7z911Y06SQ8cO7M8qQ/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
@@ -529,9 +529,12 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bgimg
 
   <section id="v-lte" hidden>
     <h2>Routery LTE</h2>
-    <p class="note">Router razem z kartą SIM, rozpoznawany po numerze telefonu. Zeskanuj jego kod QR w „Skanuj” albo wybierz z listy — zobaczysz, gdzie jest, i przeniesiesz go na PP, do biura albo gdzie indziej. Każdy ruch zapisuje się w historii routera.</p>
+    <p class="note">Router razem z kartą SIM, rozpoznawany po numerze telefonu. Zeskanuj jego kod QR („Skanuj router”) albo wybierz z listy — zobaczysz, gdzie jest, i przeniesiesz go na PP, do biura albo gdzie indziej. Każdy ruch zapisuje się w historii routera.</p>
     <div class="ltesum" id="lteSum"></div>
-    <button class="btn primary" id="lteNew" style="width:100%;margin-top:12px">+ Dodaj router</button>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" id="lteScan" style="flex:1.4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" style="width:18px;height:18px;vertical-align:-3px;margin-right:6px"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4"/><path d="M7 12h10"/></svg>Skanuj router</button>
+      <button class="btn" id="lteNew" style="flex:1">+ Dodaj router</button>
+    </div>
 
     <div id="lteForm" class="panel" style="margin-top:12px" hidden>
       <div class="item-head"><div class="label" id="lteFormTitle">Nowy router</div><button class="btn ghost" id="lteFormClose" aria-label="Zamknij">✕</button></div>
@@ -759,7 +762,10 @@ let stream=null,track=null,detector,jsqrCanvas=null,frameN=0,torchOn=false;
 /* Ochrona przed zbyt szybkim skanem: kod musi być w ramce i trzymać się przez chwilę */
 const SCAN_WARMUP=500,SCAN_HOLD=400,SCAN_HITS=3,SCAN_LOST=700;
 let scanStart=0,cand=null;
-const scanErr=t=>{$("#scanMsg").textContent=t;$("#scanMsg").hidden=false};
+/* scanFor="lte": skan uruchomiony z zakładki LTE — przyjmujemy tylko kody routerów, komunikaty jako toast */
+let scanFor="";
+const scanErr=t=>{if(scanFor==="lte"){toast(t,true);return}$("#scanMsg").textContent=t;$("#scanMsg").hidden=false};
+function scanDone(code,f){if(f==="lte"&&!/^LTE-\d{6,}$/i.test(String(code).trim())){toast("To nie jest kod routera LTE. Produkty skanuj w zakładce „Skanuj”.",true);return}openCode(code)}
 function loadJsQR(){return window.jsQR?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement("script");s.src=JSQR_URL;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
 async function getDetector(){if(!("BarcodeDetector" in window))return null;
   try{return(await BarcodeDetector.getSupportedFormats()).includes("qr_code")?new BarcodeDetector({formats:["qr_code"]}):null}catch{return null}}
@@ -863,7 +869,7 @@ async function tick(){
     if(cand&&cand.code===hit.data){cand.hits++;cand.last=now}
     else cand={code:hit.data,first:now,last:now,hits:1};
     $(".aim").classList.add("lock");
-    if(cand.hits>=SCAN_HITS&&now-cand.first>=SCAN_HOLD){const code=cand.code;cand=null;stopScan();if(navigator.vibrate)navigator.vibrate(80);openCode(code);return}
+    if(cand.hits>=SCAN_HITS&&now-cand.first>=SCAN_HOLD){const code=cand.code,f=scanFor;cand=null;stopScan();if(navigator.vibrate)navigator.vibrate(80);scanDone(code,f);return}
   }else if(cand&&now-cand.last>SCAN_LOST){cand=null;$(".aim").classList.remove("lock")}
   setTimeout(tick,detector?50:20)}
 function readJsQR(v){
@@ -887,7 +893,10 @@ function stopScan(fromHistory){
   if(fromHistory!==true&&history.state&&history.state.scan)history.back()}
 addEventListener("popstate",()=>stopScan(true));
 addEventListener("keydown",e=>{if(e.key==="Escape"&&scanning)stopScan()});
-$("#scanBtn").onclick=startScan;
+$("#scanBtn").onclick=()=>{scanFor="";startScan()};
+$("#lteScan").onclick=()=>{scanFor="lte";startScan()};
+/* podgląd aparatu poza sekcją „Skanuj”, żeby działał też z innych zakładek */
+document.body.appendChild($("#scanView"));
 $("#scanClose").onclick=()=>stopScan();
 $("#photo").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
   try{scanner=scanner||new Html5Qrcode("reader");const code=await scanner.scanFile(f,false);openCode(code)}
